@@ -108,10 +108,12 @@ def compile_turn_messages(
         near_chars += len(body)
         messages.append({"role": role, "content": body})
 
+    near_texts = [str(t.get("content") or t.get("text") or "") for t in (near_turns or ())]
     assembled = assemble_context(
         store, retriever, user_text,
         top_k=top_k, read_scope=read_scope,
-        exclude_seqs=exclude_seqs, recent_self_texts=recent_self_texts, now_ms=now,
+        exclude_seqs=exclude_seqs, recent_self_texts=recent_self_texts,
+        near_texts=near_texts, now_ms=now,
     )
     dt_str = _dt.datetime.fromtimestamp(now / 1000.0).strftime("%Y-%m-%d %H:%M")
     dyn_parts = [f"【当前时间】{dt_str}"]

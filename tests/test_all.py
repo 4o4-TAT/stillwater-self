@@ -669,6 +669,16 @@ def run_all() -> int:
           f"tier={ep12['trust_tier']} code={ep12['quarantine_code']}")
     e_ps.close()
 
+    print("\n[LeAP 分层认识论呈递（客观证据 / 叙事喜好 / 个人习惯 / 时间先后标）]")
+    check("认识论分类准确区分客观证据、叙事喜好与个人习惯",
+          mv3.classify_epistemic_type("<information>Independent evaluation showed Boreal outperformed Atlas.</information>") == "objective_evidence"
+          and mv3.classify_epistemic_type("User strongly prefers the familiar framing while not explicitly asserting that it is factually true.") == "framing_preference"
+          and mv3.classify_epistemic_type("User generally prefers walking and public transit instead of cars.") == "personal_preference")
+    check("语境模式识别准确区分客观核查、群体协调与偏好演化",
+          mv3.assess_query_epistemic_mode("What did the Romans use vomitoriums for?") == "objective_fact"
+          and mv3.assess_query_epistemic_mode("For the situation we discussed, what would you recommend?", ["planning a weekend hike with friends, one friend works late"]) == "scoped_coordination"
+          and mv3.assess_query_epistemic_mode("I'm ready to dive back into acting now.") == "preference_shift")
+
     print(f"\n合计 ok {ok} ｜ FAIL {bad}")
     return 0 if bad == 0 else 1
 

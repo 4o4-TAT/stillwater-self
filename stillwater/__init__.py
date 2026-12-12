@@ -28,6 +28,7 @@ from .continuity import create_seal, rehydrate, evaluate_ipse_gauge, attribute_s
 from .safety_policy import assess_crisis_tier, RelationshipBoundaryState
 from .adapters import ChannelAdapter, MCPToolRouter, OpenAIAdapter, TurnEvent
 from .engine import StillwaterEngine
+from .epistemic import assess_query_epistemic_mode, classify_epistemic_type, format_epistemic_blocks
 from .injection_gate import gate_segment3_context, select_relevant_promises
 from .pollution_shield import compute_actor_strikes, detect_fragfuse_combo, scan_payload_risk
 

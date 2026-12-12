@@ -97,7 +97,17 @@ def gate_segment3_context(
             f"- [约定#{p['source_seq']}] {str(p['content'])[:80]}" for p in matched_promises
         ))
     if recall_lines:
-        blocks.append("【顺手想起的旧话】\n" + "\n".join(recall_lines))
+        plain_buf: list[str] = []
+        for ln in recall_lines:
+            if ln.startswith("【"):
+                if plain_buf:
+                    blocks.append("【顺手想起的旧话】\n" + "\n".join(plain_buf))
+                    plain_buf = []
+                blocks.append(ln)
+            else:
+                plain_buf.append(ln)
+        if plain_buf:
+            blocks.append("【顺手想起的旧话】\n" + "\n".join(plain_buf))
 
     return {
         "blocks": blocks,
