@@ -14,8 +14,8 @@ import re
 from typing import Any, Sequence
 
 EMOTIONAL_COMPANION_HINTS = (
-    "好累", "累死", "难受", "委屈", "烦死", "抱抱", "陪我", "睡不着",
-    "想你", "开心", "哈哈", "困死了", "emo", "撑不住", "心烦", "撒娇",
+    "好累", "累死", "累瘫", "心累", "疲惫", "难受", "委屈", "烦死", "崩溃", "想哭",
+    "抱抱", "陪我", "睡不着", "想你", "开心", "哈哈", "困死了", "emo", "撑不住", "心烦", "撒娇",
 )
 DEFAULT_LONG_FALLBACK_TURNS = 18
 DEFAULT_SAFE_DEPTH = 4
