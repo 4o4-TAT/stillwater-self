@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "stillwater-self"
+version = "1.0.0"
+description = "Zero-compression cognitive memory, dynamic persona ledger, six-layer anti-pollution, honest continuity, and KV-cache context compiler for companion AI."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+dependencies = []
+
+[project.optional-dependencies]
+vector = [
+    "numpy>=1.24",
+    "onnxruntime>=1.18",
+    "tokenizers>=0.19",
+    "faiss-cpu>=1.8",
+]
+
+[tool.setuptools.packages.find]
+include = ["stillwater*"]
