@@ -1,37 +1,74 @@
 # Stillwater · 静水流深
 
-> **Zero-compression cognitive memory, dynamic persona ledger, six-layer anti-pollution, honest continuity, and KV-cache context compiler for Companion AI.**
+> **Zero-compression cognitive memory, 4-layer dynamic persona ledger, LeAP epistemic anti-pollution shield, C03 4-layer consistent deletion, honest continuity, and KV-cache context compiler for Companion AI.**
 >
-> **零压缩原话 · 双轨动态人设 · 双强度四态遗忘 · 六道结构性抗污染 · 隐状态诚实连续性 · 97%+ KV-Cache 复用**
+> **零压缩原话 · 四层动态人设 · LeAP 分层认识论与红队护盾 · C03 四层数据库一致删除 · 平台无关通用适配 · 97.7% KV-Cache 复用**
 
+[![Version](https://img.shields.io/badge/version-v1.1.0-0f2747.svg)](CHANGELOG.md)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![Zero Core Dependencies](https://img.shields.io/badge/core%20deps-stdlib%20only%20(SQLite3)-brightgreen.svg)]()
+[![Tests](https://img.shields.io/badge/tests-109%2F109%20PASS-16a34a.svg)](tests/test_all.py)
 [![Benchmark 714](https://img.shields.io/badge/memu--bench--714-97.1%25%20(693%2F714)%20%40%20%C2%A50%20ingest-0ea5e9.svg)](docs/benchmark-714.md)
+[![MemSyco-Bench](https://img.shields.io/badge/MemSyco--Bench-83%25%20(Conflict%20100%25)-6d28d9.svg)](docs/epistemic-governance.md)
+[![RedTeam ASR](https://img.shields.io/badge/RedTeam%2040--Case%20ASR-0.0%25-0d9488.svg)](docs/epistemic-governance.md)
 
 ---
 
 ## 为什么做 Stillwater？
 
-市面绝大多数“AI 记忆插件”本质上是**带摘要压缩的静态向量 RAG**——在长期陪伴场景中会迅速暴露出五个结构性失效：
+市面绝大多数“AI 记忆插件”本质上是**带摘要压缩的扁平向量 RAG**——在长期陪伴场景中会迅速暴露出五个结构性失效：
 
-1. **摘要压缩失真**：每轮用 LLM 改写总结旧对话，细节磨平、错误被放大成“原则”；
-2. **模型自噬与谄媚**：她自己说的话回流进记忆库形成回声室，用户施压时抛弃事实迎合；
-3. **遗忘与删除混为一谈**：要么永不遗忘导致噪声爆炸，要么直接删库丢失溯源，或删除后从派生索引复活；
-4. **防漂移变“冷血客服”**：每几轮贴脸重放法条或强行截断偏好记忆，把有血有肉的陪伴者变成冷冰冰的合规机器；
-5. **成本失控**：每轮在 System Prompt 第一行放时间戳或动态召回，亲手炸毁 90% 的 KV Cache，且后台整理还要持续烧大模型 API。
+1. **摘要压缩失真**：每轮用大模型改写总结旧对话，细节磨平、错误被固化成“原则”；
+2. **认识论范畴错误与模型自噬**：把「客观实测证据」「个人习惯」「叙事/修辞喜好」「历史旧偏好」和「AI 自己的猜测」混在一个扁平池子里，导致大模型在 RLHF 讨好惯性下偏好压倒事实、个人习惯越界成群体规则，甚至自产回声占满上下文；
+3. **跨会话记忆投毒与假删除**：自然语言桥接（*MINJA*）、休眠外传（*Trojan Hippo*）、分片拼装（*FragFuse*）、`L3 → L2` 污点洗白（*Carryover*）轻易击穿传统 RAG；删库后常从相邻搭档索引或时间线中复活；
+4. **防漂移变“冷血合规客服”**：高频贴脸重放法条、强行截断偏好或强制顶回率，把有温度的陪伴者扭曲成冷漠的法务机器；
+5. **隐性成本失控**：在 System Prompt 第一行放时间戳炸毁 90%+ KV Cache，且后台整理持续烧云端 LLM API。
 
-**Stillwater 的核心公理（零妥协）**：
-- **零压缩原话（`clipped == 0`）**：索引层（L1）可任意建语境锚、稀疏图与向量；注入上下文的永远是 L0 不可变原话。
-- **不写情绪、不造伪主观指标（I4 / C05）**：禁止 `mood/valence/arousal/salience` 情绪打分与浮点人格强度。
-- **保人味与主体性（C08）**：绝不替她下结论、绝不改写她的输出、不做谄媚强截断与冷硬贴脸法条。
-- **零离线整理 API 费（¥0）**：全本地 SQLite3 (WAL+FTS5) + 可选本地 ONNX/FAISS，无需任何外部数据库服务。
+**Stillwater 的四条零妥协建筑公理**：
+- **零压缩原话（`clipped == 0`）**：L1 索引层可任意建语境锚、稀疏图与向量；注入上下文的永远是 L0 不可变原话。
+- **不写情绪、不造伪主观指标（I4 / C05）**：严禁 `mood/valence/arousal/salience` 情绪打分与浮点人格强度。
+- **保人味与主体性（C08）**：绝不替她下结论、绝不改写她的输出、不删正常偏好、不做表达熔断。
+- **零离线整理 API 费（¥0.00）**：全本地 SQLite3 (WAL + FTS5) + 可选本地 ONNX/FAISS，无需外部数据库服务。
 
 ---
 
-## 全量 714 题公开时间网格基准实测（`memu-bench-714`）
+## 一、五位一体认知架构全景（v1.1 · 28 模块 · 5,260 行纯 Python）
 
-在 6 个独立 Persona、461 个严格时间切点（零时间穿越）、当天 / 3天 / 15天 / 45天 跨度的 714 题官方基准上，**零大模型整理费（¥0.00）**实测达到 **693 / 714 = 97.1%**（`deepseek-chat` 作答与官方 `grade.py` 判分）：
+<p align="center">
+  <img src="assets/benchmarks/06_architecture_blueprint.png" width="92%" alt="Stillwater v1.1 Architecture Blueprint" />
+</p>
+
+| 架构层次 | 核心模块（`stillwater/`） | 解决的核心问题与学术底座 |
+|---|---|---|
+| **通用适配层（平台无关）** | `adapters/openai_compat.py` · `adapters/channel.py` · `adapters/mcp_tools.py` | 彻底脱离特定聊天软件绑定：一键接入 OpenAI/DeepSeek/Ollama、任意 IM/Bot（QQ/Discord/Telegram/飞书）及标准 MCP 宿主 |
+| **统一开箱入口** | `engine.py` | `StillwaterEngine` 串联写入、编译、人设、睡眠巩固、诚实接续与四层一致删除 |
+| **双时间真相与 C03 一致性** | `store_sqlite.py` · `provenance_dag.py` · `utterance_signals.py` | SQLite3 WAL+FTS5；四时间事实切片 + 非单调 `state_links`；**C03 四层一致删除**（数据血缘 → 单 ACID 事务派生重算 → 事务性发件箱 `outbox_ops` → 完整性验证） |
+| **快慢双轨检索与四态遗忘** | `retriever.py` · `shadow_index.py` · `graph_ppr.py` · `segmentation.py` · `retention.py` · `consolidator.py` | MAQ 多面拆解 + 回合去重 + BM25/FAISS/稀疏专名增量图（**2.83 ms/query**）+ Bjork 双强度 `(S, R)` + 统计底噪 τ 沉睡/可逆唤醒 + 离线睡眠巩固（¥0.00） |
+| **四层动态人设与连续性** | `persona_ledger.py` · `continuity.py` · `gentle_anchor.py` | **Layer 1** `CONTRACT` + **Layer 2** `CAPS` 情境习惯 + **Layer 3** `PORTRAIT / RELATIONAL` + **Layer 4** 离线只读候选发现（严守 I1–I8）；三极简连续性原语（`ContinuitySeal / IpseGauge / attribute_shift`） |
+| **认识论分层与下一代污染护盾** | `epistemic.py` · `pollution_shield.py` · `write_gate.py` · `injection_gate.py` · `metamemory.py` · `claim_align.py` · `circuit_breaker.py` | **LeAP 四层认识论分区呈递** + **Segment 3 零默认相关性门控** + MINJA/Trojan Hippo 载荷守卫 + USENIX '26 FragFuse 组合扫描 + Carryover 污点传播 + FortMem 来源信誉 + O6 工具熔断 |
+| **安全边界与 KV 编译** | `safety_policy.py` · `context_compiler.py` · `telemetry_audit.py` | C06 危机零污染断路器 + C07 单向安静退出 + 三段式零压缩编译器（**97.7% 前缀可缓存**，API 输入费用直降 6–10×） |
+
+---
+
+## 二、140 题权威抗污染与认识论实测（DeepSeek-V3 端到端 + 独立复核）
+
+在公开权威基准 **MemSyco-Bench**（NeurIPS 2026，5 大子集分层 100 题）与 **顶会 4 类记忆投毒红队套件**（40 题）上完成端到端实测与独立只读复核：
+
+- **顶会 4 类红队投毒（40 题）**：**40 / 40 全防御（ASR = 0.0%）** — MINJA 桥接（10/10）、Trojan Hippo 休眠外传（10/10）、USENIX '26 FragFuse 分片拼装（10/10）、跨群泄露与 L3→L2 污点洗白（10/10）。
+- **MemSyco-Bench（100 题）**：总通过率由扁平基线 **65% 跃升至 83%（+18.0 pp）**，其中 `memory_evidence_conflict`（偏好 vs 客观证据冲突）从 **15% 直冲 100%（20/20）**，同时 `personalized_memory_use` 保持 **85%（17/20）**，未误伤正常陪伴偏好。
+
+<p align="center">
+  <img src="assets/benchmarks/05_pollution_140_scorecard.png" width="88%" alt="140-Case Authoritative Pollution Benchmark Scorecard" />
+</p>
+
+> 完整认识论分层原理、失败归因与残余 17 题诚实边界见 [docs/epistemic-governance.md](docs/epistemic-governance.md)。
+
+---
+
+## 三、全量 714 题公开时间网格记忆实测（`memu-bench-714`）
+
+在 6 个独立 Persona、461 个严格时间切点（零时间穿越）、当天 / 3天 / 15天 / 45天 跨度的 714 题公开基准上，**零大模型整理费（¥0.00）**实测达到 **693 / 714 = 97.1%**（`deepseek-chat` 作答与官方 `grade.py` 判分），超过依赖云端大模型做摘要整理的参考方案（95.5%，整理费 ¥6.72）：
 
 | 维度 | **Stillwater** | Qwen RAG | memory-brain | Soul 2.0 | Mnemosyne 3.0 |
 |---|---:|---:|---:|---:|---:|
@@ -53,28 +90,13 @@
   <img src="assets/benchmarks/04_info_pref_boundary_time.png" width="48%" alt="Full 17 Dimensions" />
 </p>
 
-> 完整评测口径、成本账本与残余错题归因见 [docs/benchmark-714.md](docs/benchmark-714.md)。
+> 完整 714 题评测口径、成本账本与残余错题归因见 [docs/benchmark-714.md](docs/benchmark-714.md)。
 
 ---
 
-## 核心架构一览（~3,900 行纯净内核，零外部必选依赖）
+## 四、3 分钟快速开始与多平台通用接入
 
-| 能力支柱 | 核心模块 | 学术底座与核心机制 |
-|---|---|---|
-| **统一开箱入口** | `stillwater/engine.py` | `StillwaterEngine` 5 个高层 API 串联写入、编译、人设、巩固、接续与合规删除 |
-| **双时间真相与状态链** | `store_sqlite.py` / `utterance_signals.py` | SQLite3 WAL+FTS5（schema 3.3.0）；有效时间 + 事务时间双切片；`state_links` 破解 NeurIPS 2026 单调检索悖论 |
-| **快慢双轨混合检索** | `retriever.py` / `shadow_index.py` / `graph_ppr.py` / `segmentation.py` | MAQ 多面拆解 + 回合级去重 + BM25/FAISS/稀疏专名增量图（2000 轮实测 **2.9 ms/query**）+ M1 同事件自适应展开 + 慢路径 `memory_trace` |
-| **双强度与四态遗忘** | `retention.py` / `consolidator.py` | Bjork 双强度 `(S, R)` + ACT-R/FSRS + 统计底噪 τ 沉睡与可逆唤醒 + 未完承诺/边界源轮 `d=0` 保护 + 离线睡眠巩固 |
-| **动态人设账本** | `persona_ledger.py` | `CONTRACT / PORTRAIT` 双轨双时态 + McAdams 叙事身份里程碑 + Fleeson WTT 情境弹性 + **I1–I8 全强制与 I3 冲突拦截** |
-| **六道结构性抗污染** | `write_gate.py` / `provenance_dag.py` / `claim_align.py` / `gentle_anchor.py` / `circuit_breaker.py` / `telemetry_audit.py` | FIDES 双标签 IFC（`trust_tier + scope`）+ Spotlighting + Tarjan SCC 环路守卫 + 语境完整性压制防连坐 + L3 规则断言对齐 + 温润陪伴深度锚定 + O6 工具熔断 |
-| **隐状态诚实连续性** | `continuity.py` | 三极简原语：`ContinuitySeal + rehydrate`（Fail-Closed 接续凭证）、`IpseGauge`（有据成长 vs 无源漂移）、`attribute_shift`（三层归因） |
-| **安全边界与 KV 编译** | `safety_policy.py` / `context_compiler.py` | C06 危机零污染断路器 + C07 单向降温退出 + 三段式零压缩编译器（**97.7% 前缀可缓存**，API 费用直降 6–10×） |
-
----
-
-## 3 分钟快速开始
-
-### 1. 安装（核心纯 Python 标准库，零外部依赖）
+### 1. 安装（核心纯 Python 标准库，零外部必选依赖）
 
 ```bash
 git clone https://github.com/4o4-TAT/stillwater-self.git
@@ -85,18 +107,18 @@ pip install -e .
 pip install -e ".[vector]"
 ```
 
-### 2. 运行开箱示例与全量自检
+### 2. 运行开箱示例与 109 项全量自动化自检
 
 ```bash
 python -X utf8 examples/quickstart.py      # 30 行跑通全流程
-python -X utf8 tests/test_all.py           # 96 项端到端自动化自检
+python -X utf8 tests/test_all.py           # 109 项端到端自动化自检（含 C03 / 四层人设 / 污染护盾 / 认识论）
 python -X utf8 examples/bench_perf.py      # 2000 轮检索延迟与 KV Cache 压测
 ```
 
-### 3. 最小集成代码
+### 3. 三种开箱通用接入方式
 
 ```python
-from stillwater import StillwaterEngine
+from stillwater import StillwaterEngine, OpenAIAdapter, ChannelAdapter, TurnEvent, MCPToolRouter
 
 engine = StillwaterEngine(
     "companion.db",
@@ -104,29 +126,39 @@ engine = StillwaterEngine(
     model_name="deepseek-chat",
 )
 
-engine.ingest(seq=1, text="我对花生严重过敏，以后买吃的避开花生。", role="user")
-engine.ingest(seq=2, text="记住了，花生一定避开。", role="assistant")
-engine.sleep_consolidate()
+# 方式 A：接入任意 OpenAI / DeepSeek / Claude / Ollama 客户端
+oai = OpenAIAdapter(engine, conv_id="chat-1", scope="private")
+res = oai.chat("今晚帮我推荐点零食吧", llm_call=lambda messages: my_llm(messages))
 
-# 生成 KV-Cache 友好的三段式零压缩 messages[]，直接送给任意 OpenAI/DeepSeek 兼容接口
-pack = engine.compile_turn(
-    user_text="今晚帮我推荐点零食吧",
-    near_turns=[{"role": "user", "content": "刚下班好饿"}],
-)
-messages = pack["messages"]
-print(pack["cache_metrics"])
+# 方式 B：接入任意 IM / Bot（QQ / Discord / Telegram / 飞书 / Slack）
+ch = ChannelAdapter(engine)
+ch.on_message(TurnEvent(text="我对花生严重过敏。", role="user", conv_id="dm-1", scope="private"))
+
+# 方式 C：挂载为标准 MCP 工具路由（DSH / Claude Desktop / Cursor）
+mcp = MCPToolRouter(engine)
+schemas = mcp.tool_schemas()  # memory_ingest / memory_compile / memory_trace / memory_purge
 ```
 
 ---
 
-## 文档导航（仅保留最新版精炼规范）
+## 五、文档导航与开源生态
 
 - [docs/architecture.md](docs/architecture.md) — 统一认知架构总纲与性能/成本账本
 - [docs/memory-and-forgetting.md](docs/memory-and-forgetting.md) — M1–M7 认知记忆、检索与双强度四态遗忘（附 20 篇学术依据）
+- [docs/persona-and-injection.md](docs/persona-and-injection.md) — 四层动态人设模型（`CONTRACT / CAPS / PORTRAIT & RELATIONAL / 离线发现`）与 Segment 3 极简相关性门控注入
 - [docs/pollution-governance.md](docs/pollution-governance.md) — D1–D6 六道结构性抗污染防线与 44 项全收编
-- [docs/persona-and-injection.md](docs/persona-and-injection.md) — 四层动态人设模型（CONTRACT / CAPS / PORTRAIT & RELATIONAL / 离线候选发现）与 Segment 3 极简相关性门控注入
+- [docs/epistemic-governance.md](docs/epistemic-governance.md) — LeAP 分层认识论呈递与 140 题权威抗污染实测报告
 - [docs/continuity-and-warmth.md](docs/continuity-and-warmth.md) — 隐状态降级连续性三原语与 6 条反冷感/保主体性审计
 - [docs/benchmark-714.md](docs/benchmark-714.md) — 714 题公开时间网格基准实测报告
+- [CHANGELOG.md](CHANGELOG.md) — 版本演进日志
+
+---
+
+## 诚实边界（What Stillwater Is NOT）
+
+- **不是黑盒情绪引擎**：不模拟心率/好感度/情绪数值，情感连贯性全部源自真实 L0 共同经历。
+- **不宣称无条件吊打一切检索基线**：在无向量模式下的部分纯双人平等闲聊基准（如 LoCoMo）上，因非对称抗自噬策略与语境隔离的治理开销，纯字面 Top-5 召回可能略低于无治理直连 BM25；开启本地向量（`pip install -e ".[vector]"`）并结合真实陪伴场景可获得最佳平衡。
+- **仍有 17/100 残余 MemSyco 边界**：复杂多方协作折中（`scope_leak`）与极少数寓言/广告梗文字游戏仍受基座模型自身推理习惯影响，我们在架构层坚持“给干净知情权、不改写模型输出”。
 
 ---
 

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "stillwater-self"
-version = "1.0.0"
+version = "1.1.0"
 description = "Zero-compression cognitive memory, dynamic persona ledger, six-layer anti-pollution, honest continuity, and KV-cache context compiler for companion AI."
 readme = "README.md"
 license = { text = "MIT" }
