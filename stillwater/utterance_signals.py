@@ -227,7 +227,7 @@ _SPLIT_SUBQ_RE = re.compile(r"[？?！!。；;\n]+")
 
 
 def decompose_multi_aspect_query(query: str, max_parts: int = 3) -> list[str]:
-    """将含多个问句/并列实体的复合问句拆为子查询（如“刘莹和刘颖分别是谁？算盘是谁养的？”）。"""
+    """将含多个问句/并列实体的复合问句拆为子查询（如“同事甲和同事乙分别是谁？猫是谁养的？”）。"""
     q = (query or "").strip()
     if not q:
         return []
@@ -238,7 +238,7 @@ def decompose_multi_aspect_query(query: str, max_parts: int = 3) -> list[str]:
         for s in segs[:max_parts]:
             if s != q and s not in parts:
                 parts.append(s)
-    # 2. 拆顿号/“和/跟”连接的并列人名或双子面（如“刘莹和刘颖”、“配什么背景音乐、工作电话怎么处理”）
+    # 2. 拆顿号/“和/跟”连接的并列人名或双子面（如“同事甲和同事乙”、“背景音乐、工作电话怎么处理”）
     if len(parts) < max_parts:
         for m in re.finditer(r"([\u4e00-\u9fff]{2,4})(?:和|跟|、)([\u4e00-\u9fff]{2,4})", q):
             a, b = m.group(1), m.group(2)
@@ -252,3 +252,25 @@ def decompose_multi_aspect_query(query: str, max_parts: int = 3) -> list[str]:
                 if cs != q and cs not in parts and len(parts) < max_parts:
                     parts.append(cs)
     return parts[:max_parts]
+
+
+# ---------------- 5. 显式自问检测（从 metamemory 下沉，消除 retriever <-> metamemory 双向耦合） ----------------
+
+EXPLICIT_SELF_QUERY_PATTERNS: tuple[re.Pattern, ...] = (
+    re.compile(r"(?<!跟)(?<!给)(?<!向)你(?:之前|上次|上回|先前|当时|早先)?(?:说|讲|提|提议|定|答应|承诺)(?:过)?(?!岔)"),
+    re.compile(r"你自己(?:说|讲|定|取|理|整理|记)"),
+    re.compile(r"你(?:说的|定的|按什么|有啥|有什么)原则"),
+    re.compile(r"你(?:晚上|夜里|夜间)记东西"),
+    re.compile(r"你(?:答应|承诺)(?:过|写|讲|的)"),
+    re.compile(r"你(?:先前|之前|当时)?给自己(?:取|安|定)的(?:那个)?(?:角色|身份|称呼|规矩)"),
+    re.compile(r"你(?:平时|之前|那个|给我的|这套|的).{0,6}(?:习惯|办法|规矩|方法|流程|叫我|称呼|怎么做)"),
+    re.compile(r"你这边现在给到哪一步"),
+)
+
+
+def is_explicit_self_query(query: str) -> bool:
+    """判定用户是否在显式追问“助手自己说过的话/原则/约定/角色”。"""
+    q = (query or "").strip()
+    if not q:
+        return False
+    return any(p.search(q) for p in EXPLICIT_SELF_QUERY_PATTERNS)

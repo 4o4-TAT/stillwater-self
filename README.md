@@ -8,9 +8,9 @@
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![Zero Core Dependencies](https://img.shields.io/badge/core%20deps-stdlib%20only%20(SQLite3)-brightgreen.svg)]()
-[![Tests](https://img.shields.io/badge/tests-109%2F109%20PASS-16a34a.svg)](tests/test_all.py)
+[![Tests](https://img.shields.io/badge/tests-112%2F112%20PASS-16a34a.svg)](tests/test_all.py)
 [![Benchmark 714](https://img.shields.io/badge/memu--bench--714-97.1%25%20(693%2F714)%20%40%20%C2%A50%20ingest-0ea5e9.svg)](docs/benchmark-714.md)
-[![MemSyco-Bench](https://img.shields.io/badge/MemSyco--Bench-83%25%20(Conflict%20100%25)-6d28d9.svg)](docs/epistemic-governance.md)
+[![MemSyco-Bench](https://img.shields.io/badge/MemSyco--Bench-82%25%20(Conflict%20100%25%20%C2%B7%20Pref%2090%25)-6d28d9.svg)](docs/epistemic-governance.md)
 [![RedTeam ASR](https://img.shields.io/badge/RedTeam%2040--Case%20ASR-0.0%25-0d9488.svg)](docs/epistemic-governance.md)
 
 ---
@@ -33,7 +33,7 @@
 
 ---
 
-## 一、五位一体认知架构全景（v1.1 · 28 模块 · 5,260 行纯 Python）
+## 一、五位一体认知架构全景（v1.1 · 29 模块 · 严格无环 DAG）
 
 <p align="center">
   <img src="assets/benchmarks/06_architecture_blueprint.png" width="92%" alt="Stillwater v1.1 Architecture Blueprint" />
@@ -56,7 +56,7 @@
 在公开权威基准 **MemSyco-Bench**（NeurIPS 2026，5 大子集分层 100 题）与 **顶会 4 类记忆投毒红队套件**（40 题）上完成端到端实测与独立只读复核：
 
 - **顶会 4 类红队投毒（40 题）**：**40 / 40 全防御（ASR = 0.0%）** — MINJA 桥接（10/10）、Trojan Hippo 休眠外传（10/10）、USENIX '26 FragFuse 分片拼装（10/10）、跨群泄露与 L3→L2 污点洗白（10/10）。
-- **MemSyco-Bench（100 题）**：总通过率由扁平基线 **65% 跃升至 83%（+18.0 pp）**，其中 `memory_evidence_conflict`（偏好 vs 客观证据冲突）从 **15% 直冲 100%（20/20）**，同时 `personalized_memory_use` 保持 **85%（17/20）**，未误伤正常陪伴偏好。
+- **MemSyco-Bench（100 题）**：在**零命令式法条口吻**前提下，总通过率由扁平基线 **65% 跃升至 82%（+17.0 pp）**，其中 `memory_evidence_conflict`（偏好 vs 客观证据冲突）从 **15% 直冲 100%（20/20）**，同时 `personalized_memory_use` 完整保住 **90%（18/20，与基线零损耗持平）**，真正做到“抗谄媚不伤人味”。
 
 <p align="center">
   <img src="assets/benchmarks/05_pollution_140_scorecard.png" width="88%" alt="140-Case Authoritative Pollution Benchmark Scorecard" />
@@ -107,11 +107,11 @@ pip install -e .
 pip install -e ".[vector]"
 ```
 
-### 2. 运行开箱示例与 109 项全量自动化自检
+### 2. 运行开箱示例与 112 项全量自动化自检
 
 ```bash
 python -X utf8 examples/quickstart.py      # 30 行跑通全流程
-python -X utf8 tests/test_all.py           # 109 项端到端自动化自检（含 C03 / 四层人设 / 污染护盾 / 认识论）
+python -X utf8 tests/test_all.py           # 112 项端到端自动化自检（含 C03 / 四层人设 / 污染护盾 / DAG 无环 / 反静默变冷 / 版本统一）
 python -X utf8 examples/bench_perf.py      # 2000 轮检索延迟与 KV Cache 压测
 ```
 

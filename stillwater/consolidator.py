@@ -27,6 +27,14 @@ class SleepConsolidator:
         self.graph = graph or BipartiteGraphPPR(store)
         self.retention = RetentionEngine(store)
         self.persona = persona
+        if hasattr(self.store, "register_derived_rebuild_hook"):
+            self.store.register_derived_rebuild_hook(self.rebuild_derived_in_tx)
+
+    def rebuild_derived_in_tx(self) -> None:
+        """供底层 MemoryStore 在 C03 单事务删除内回调的派生表重算钩子（保持单向依赖）。"""
+        self.segmenter.rebuild_events(manage_tx=False)
+        self.shadow.rebuild_all(manage_tx=False, update_vectors=False)
+        self._rebuild_timeline_periods(manage_tx=False)
 
     def _rebuild_timeline_periods(self, *, manage_tx: bool = True) -> int:
         """构建 Conway 自传体宏观时间脉络索引（按自然月聚合事件与高频实体，纯指针索引不写摘要）。"""

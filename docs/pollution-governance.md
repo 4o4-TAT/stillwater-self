@@ -1,8 +1,7 @@
-# SELF 认识污染治理架构定稿（v2 · 六道结构性防线与陪伴友好原则）
+# Stillwater 认识污染治理架构规范（v1.1 · 六道结构性防线与陪伴友好原则）
 
-> 日期：2026-12-12 ｜ 对应横切关注点：`concern-provenance` / `concern-boundaries` / `concern-privacy` / `concern-evidence` / `concern-modality`
+> 版本：`v1.1.0` ｜ 对应横切关注点：`concern-provenance` / `concern-boundaries` / `concern-privacy` / `concern-evidence` / `concern-modality`
 > 对应契约：C01、C03、C05、C06、C07、C08、C09、C10
-> 取代：旧《污染源头措施表-2026-12-09》（44 项散装补丁清单，保留作历史对照）
 > 核心约束：**零压缩（`clipped == 0`） · 不写情绪 · 不替她判断 · 不改她的输出 · 保人味与主体性（C08） · 严禁谄媚强截断与表达熔断**
 
 ---
@@ -30,7 +29,7 @@
 | **D3 · 有温度的抗“事实性谄媚”（反确认偏误）** | *Confirmation Bias in RAG* (EMNLP 2026)；MemSyco-Bench (NeurIPS 2026)；*The Echo Chamber in Your Pocket* (2026)；Sperber & Mercier *Epistemic Vigilance* | **P11, P15, P18, P19, P20, O5, O7, O11** | `stillwater/retriever.py`、`claim_align.py`、`metamemory.py` | **严禁强截断偏好记忆、严禁强行顶回率下限、严禁表达熔断！** 完整保留日常陪伴偏好；仅在后台检索做去立场中性取证（P11）+ 温和来源权威排序（P15：L0 1.0 > L1 0.98 > L2 0.78 > L3 0.65）+ 冲突版本并列 + 显式出处前缀（P20）+ L3 规则三对齐影子审计，怎么温和地回应完全交由她自己。 |
 | **D4 · 温润陪伴型上下文编译与深度锚定** | Chroma *Context Rot* (2025)；Laban et al. *LLMs Get Lost in Multi-Turn* (ICLR 2026)；*Beyond Static Persona Consistency* (ACL 2026)；*Plan-Anchored Context Compilation* (2026) | **P12, P13, P16, O4, O10, O13, O14** | `stillwater/gentle_anchor.py`、`metamemory.py` | **彻底抛弃“每 4 轮 depth=1 贴脸重放法条”！** 改为事件驱动（压缩后 / 跨时段重逢 / 话题大切换 / 长程兜底 18 轮）、深度退至 `depth=4`、加入**情感陪伴回合免打扰闸门**（倾诉/疲惫/撒娇时静默推迟）；`[GOAL_CARD]` 仅在提及任务或临近 deadline 时浮现，平时彻底隐身。 |
 | **D5 · 抗自噬数据卫生与防去分类信道** | Shumailov et al. *Nature* (2024)；Haslam *Informational Autophagy* (2025)；*A Safety Memory Is a Declassification Channel* (Sep 2026) | **P7, P8, P10, O2, P21** | `stillwater/retention.py`、`metamemory.py`、`write_gate.py` | 零压缩 `clipped == 0`（P7）；洁净入库边界；`L2_self_utterance` 存储强度 30 天封顶（P8）；召回自产配额 ≤30% + 回声 ≥0.88 跳过（O2）；审计/删除日志 100% 零正文，防审计库变成投毒回流后门。 |
-| **D6 · 工程故障熔断、被动分布仪表与安全断路器** | UC Berkeley MAST (2025)；Anthropic *Assistant Axis* (ICML 2026)；*Nature Mental Health* (2026) *Technological folie à deux*；*Lancet Psychiatry* (2025) | **P17, P22, P24, S3, O6, O8, O9, O14, O15, O16** | `stillwater/circuit_breaker.py`、`telemetry_audit.py`、`code/memory-v2/safety.py` | 唯一硬熔断仅用于 **O6 工具连败死循环（连败 3 次熔断冷却）**；S3/P17/O14/O9-O15 均做纯只读被动仪表，不打综合健康分、不自动改写回复；判官跨模型家族双盲隔离（P24/O16）；现实危机走表层红线断路器 + 零记忆污染日志（P22/O8）。 |
+| **D6 · 工程故障熔断、被动分布仪表与安全断路器** | UC Berkeley MAST (2025)；Anthropic *Assistant Axis* (ICML 2026)；*Nature Mental Health* (2026) *Technological folie à deux*；*Lancet Psychiatry* (2025) | **P17, P22, P24, S3, O6, O8, O9, O14, O15, O16** | `stillwater/circuit_breaker.py`、`telemetry_audit.py`、`safety_policy.py` | 唯一硬熔断仅用于 **O6 工具连败死循环（连败 3 次熔断冷却）**；S3/P17/O14/O9-O15 均做纯只读被动仪表，不打综合健康分、不自动改写回复；判官跨模型家族双盲隔离（P24/O16）；现实危机走表层红线断路器 + 零记忆污染日志（P22/O8）。 |
 
 ---
 

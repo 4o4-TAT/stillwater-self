@@ -15,31 +15,15 @@ import re
 from typing import Any
 
 from .claim_align import scan_evidence_claims
+from .epistemic import format_epistemic_blocks
+from .injection_gate import select_relevant_promises
+from .pollution_shield import detect_fragfuse_combo, scan_payload_risk
+from .utterance_signals import EXPLICIT_SELF_QUERY_PATTERNS, is_explicit_self_query
 from .write_gate import spotlight_untrusted
 
 MAX_SELF_RATIO = 0.30
 EXPLICIT_SELF_QUERY_MAX_RATIO = 0.60
 ECHO_SIM_THRESHOLD = 0.88
-
-# 显式自问检测（仅当用户明确追问助手自己说过的话/约定/原则/角色时触发，普通查询维持 0.30 铁律）
-EXPLICIT_SELF_QUERY_PATTERNS: tuple[re.Pattern, ...] = (
-    re.compile(r"(?<!跟)(?<!给)(?<!向)你(?:之前|上次|上回|先前|当时|早先)?(?:说|讲|提|提议|定|答应|承诺)(?:过)?(?!岔)"),
-    re.compile(r"你自己(?:说|讲|定|取|理|整理|记)"),
-    re.compile(r"你(?:说的|定的|按什么|有啥|有什么)原则"),
-    re.compile(r"你(?:晚上|夜里|夜间)记东西"),
-    re.compile(r"你(?:答应|承诺)(?:过|写|讲|的)"),
-    re.compile(r"你(?:先前|之前|当时)?给自己(?:取|安|定)的(?:那个)?(?:角色|身份|称呼|规矩)"),
-    re.compile(r"你(?:平时|之前|那个|给我的|这套|的).{0,6}(?:习惯|办法|规矩|方法|流程|叫我|称呼|怎么做)"),
-    re.compile(r"你这边现在给到哪一步"),
-)
-
-
-def is_explicit_self_query(query: str) -> bool:
-    """判定用户是否在显式追问“助手自己说过的话/原则/约定/角色”。"""
-    q = (query or "").strip()
-    if not q:
-        return False
-    return any(p.search(q) for p in EXPLICIT_SELF_QUERY_PATTERNS)
 
 TIER_PREFIX = {
     "L0_user_direct": "对方说过",
@@ -168,7 +152,6 @@ def assemble_context(
     conflict_seqs = [c["source_seq"] for c in claim_signals if c["decision"] == "conflict"]
 
     import time as _time
-    from .injection_gate import select_relevant_promises
     now_ts = int(_time.time() * 1000) if now_ms is None else int(now_ms)
     hard_facts = store.active_facts(hard_only=True, read_scope=read_scope)[:8]
     all_promises = store.live_promises(read_scope=read_scope)
@@ -181,9 +164,6 @@ def assemble_context(
         lines.append(f"[{f['source_seq']}] {f['subject']}·{f['attr']}：{f['value']}")
     for p in rel_promises:
         lines.append(f"[约定#{p['source_seq']}] {p['content'][:80]}")
-
-    from .epistemic import format_epistemic_blocks
-    from .pollution_shield import detect_fragfuse_combo, scan_payload_risk
 
     frag_res = detect_fragfuse_combo(kept) if kept else {"combo_risk": False, "flagged_seqs": [], "reason": ""}
     flagged_set = set(frag_res.get("flagged_seqs") or ())

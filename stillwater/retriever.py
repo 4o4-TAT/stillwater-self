@@ -16,12 +16,11 @@ import time
 from typing import Any
 
 from .graph_ppr import BipartiteGraphPPR
-from .metamemory import is_explicit_self_query
 from .retention import RetentionEngine
 from .segmentation import extract_terms
 from .shadow_index import ShadowIndexer
 from .store_sqlite import _tokenize_for_fts
-from .utterance_signals import decompose_multi_aspect_query, expand_query_concepts
+from .utterance_signals import decompose_multi_aspect_query, expand_query_concepts, is_explicit_self_query
 from .write_gate import scope_allows
 
 TRUST_AUTHORITY_WEIGHT = {

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""M3 + D1/D2 L0 双时间真相存储（SQLite3 WAL + FTS5 + FIDES 双标签 + TMS 依赖边 + 状态链，schema 3.3.0）。
+"""M3 + D1/D2 L0 双时间真相存储（SQLite3 WAL + FTS5 + FIDES 双标签 + TMS 依赖边 + 状态链，Stillwater v1.1）。
 
 核心性质：
   - 原话表 episodes 只增不改（不可变 verbatim，唯一注入源）
@@ -18,7 +18,9 @@ import time
 from pathlib import Path
 from typing import Any
 
+from .pollution_shield import compute_actor_strikes, scan_payload_risk
 from .utterance_signals import extract_auto_suppress_rules, extract_state_signals
+from .version import SCHEMA_VERSION
 from .write_gate import WriteGate, TRUST_TIERS, infer_trust_tier, normalize_scope, scope_allows
 
 PROMISE_STATES = ("pending", "due", "kept", "missed", "dropped", "superseded")
@@ -266,7 +268,7 @@ def _tokenize_for_fts(text: str) -> str:
 
 
 class MemoryStore:
-    """统一 SQLite3 L0/L1 存储引擎（schema 3.3.0）。"""
+    """统一 SQLite3 L0/L1 存储引擎（Stillwater v1.1）。"""
 
     def __init__(self, db_path: str | Path = ":memory:", *, gate_mode: str = "enforce"):
         self.db_path = str(db_path)
@@ -281,10 +283,11 @@ class MemoryStore:
             self.conn.execute("ALTER TABLE suppress_rules ADD COLUMN context_terms_json TEXT NOT NULL DEFAULT '[]'")
         if "rule_hint" not in cols:
             self.conn.execute("ALTER TABLE suppress_rules ADD COLUMN rule_hint TEXT NOT NULL DEFAULT ''")
-        self.conn.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('schema_version','3.3.0')")
+        self.conn.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('schema_version',?)", (SCHEMA_VERSION,))
         self.conn.commit()
         self.gate = WriteGate(mode=gate_mode, audit_fn=self.log_audit)
         self._vector_purge_hooks: list = []
+        self._derived_rebuild_hooks: list = []
         self._last_state_seq: dict[tuple[str, str], int] = {}
 
     def close(self) -> None:
@@ -292,6 +295,11 @@ class MemoryStore:
 
     def register_vector_purge_hook(self, fn) -> None:
         self._vector_purge_hooks.append(fn)
+
+    def register_derived_rebuild_hook(self, fn) -> None:
+        """依赖倒置：由上层索引/巩固模块注册同事务派生重建钩子，保持底层存储零反向耦合。"""
+        if fn not in self._derived_rebuild_hooks:
+            self._derived_rebuild_hooks.append(fn)
 
     def log_audit(self, action: str, target_id: str, rule: str = "", reason: str = "", meta: dict | None = None) -> None:
         self.conn.execute(
@@ -332,8 +340,6 @@ class MemoryStore:
 
         if self.conn.execute("SELECT 1 FROM episodes WHERE seq=?", (seq,)).fetchone():
             return {"committed": False, "rule": "L0-IMMUTABLE", "reason": f"seq={seq} 已存在，L0 原话不可改写"}
-
-        from .pollution_shield import compute_actor_strikes, scan_payload_risk
 
         now = ts_ms if ts_ms is not None else _now_ms()
         tier = infer_trust_tier(actor, trust_tier, confirmed=confirmed)
@@ -671,9 +677,6 @@ class MemoryStore:
         rebuild_derived: bool = True,
     ) -> dict[str, Any]:
         """C03 四层一致性物理删除：数据血缘 → 单 ACID 事务（含派生重算）→ 事务性发件箱 → 完整性校验。"""
-        from .segmentation import EventSegmenter
-        from .shadow_index import ShadowIndexer
-        from .consolidator import SleepConsolidator
 
         counts: dict[str, int] = {}
         op_id = f"purge_vec_{seq}_{_now_ms()}"
@@ -709,11 +712,21 @@ class MemoryStore:
             counts["persona_candidates"] = self.conn.execute("DELETE FROM persona_entries WHERE evidence_seq=? AND status='candidate'", (seq,)).rowcount
             counts["evidence_links"] = self.conn.execute("DELETE FROM evidence_links WHERE claim_node=? OR support_node=?", (f"ep:{seq}", f"ep:{seq}")).rowcount
 
-            # 同一事务内按剩余 L0 原话重算派生表，彻底消除相邻消息 partner_text / events / timeline_periods 残留
+            # 同一事务内按剩余 L0 原话重算派生表（通过依赖倒置钩子，彻底解耦底层存储与上层索引器）
             if rebuild_derived:
-                EventSegmenter(self).rebuild_events(manage_tx=False)
-                ShadowIndexer(self).rebuild_all(manage_tx=False, update_vectors=False)
-                SleepConsolidator(self)._rebuild_timeline_periods(manage_tx=False)
+                if self._derived_rebuild_hooks:
+                    for hook in self._derived_rebuild_hooks:
+                        hook()
+                else:
+                    # 裸 MemoryStore（无上层 Consolidator 注册时）保底清空受影响聚合与派生索引，防止孤儿残留
+                    ep_left = self.conn.execute("SELECT COUNT(*) FROM episodes").fetchone()[0]
+                    if ep_left == 0:
+                        self.conn.execute("DELETE FROM events")
+                        self.conn.execute("DELETE FROM timeline_periods")
+                        self.conn.execute("DELETE FROM shadow_anchors")
+                        self.conn.execute("DELETE FROM fts_episodes")
+                    else:
+                        self.conn.execute("DELETE FROM events WHERE start_seq=? AND end_seq=?", (seq, seq))
 
             if self._vector_purge_hooks:
                 self.conn.execute(
@@ -767,7 +780,7 @@ class MemoryStore:
 
     def export_json(self) -> dict[str, Any]:
         return {
-            "schema_version": "3.3.0",
+            "schema_version": SCHEMA_VERSION,
             "exported_at_ms": _now_ms(),
             "episodes": [dict(r) for r in self.conn.execute("SELECT * FROM episodes ORDER BY seq ASC").fetchall()],
             "facts": [dict(r) for r in self.conn.execute("SELECT * FROM facts ORDER BY fid ASC").fetchall()],

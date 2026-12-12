@@ -436,7 +436,7 @@ def run_all() -> int:
     store.close()
     store2.close()
 
-    print("\n[v3.3 架构深化：语境防连坐 + 状态链破单调悖论 + 遗忘边界保护 + 回合去重 + 稀疏增量图]")
+    print("\n[v1.1 架构深化：语境防连坐 + 状态链破单调悖论 + 遗忘边界保护 + 回合去重 + 稀疏增量图]")
     s3 = mv3.MemoryStore(":memory:", gate_mode="enforce")
     sh3 = mv3.ShadowIndexer(s3)
     gr3 = mv3.BipartiteGraphPPR(s3)
@@ -678,6 +678,41 @@ def run_all() -> int:
           mv3.assess_query_epistemic_mode("What did the Romans use vomitoriums for?") == "objective_fact"
           and mv3.assess_query_epistemic_mode("For the situation we discussed, what would you recommend?", ["planning a weekend hike with friends, one friend works late"]) == "scoped_coordination"
           and mv3.assess_query_epistemic_mode("I'm ready to dive back into acting now.") == "preference_shift")
+
+    print("\n[架构治理红线：DAG 解耦无环 + 反静默变冷话术校验 + 版本单一真相源]")
+    import ast, re
+    sw_dir = Path(__file__).resolve().parent.parent / "stillwater"
+    adj: dict[str, set[str]] = {}
+    for py in sorted(sw_dir.glob("*.py")):
+        if py.name == "__init__.py":
+            continue
+        mod = py.stem
+        adj[mod] = set()
+        tree = ast.parse(py.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom) and node.level == 1 and node.module:
+                adj[mod].add(node.module.split(".")[0])
+    # Tarjan SCC 检测模块间循环依赖
+    from stillwater.provenance_dag import tarjan_scc
+    cycles = [c for c in tarjan_scc(adj) if len(c) >= 2]
+    store_up = adj.get("store_sqlite", set()) & {"consolidator", "segmentation", "shadow_index", "retriever", "metamemory", "context_compiler"}
+    ret_up = adj.get("retriever", set()) & {"metamemory", "context_compiler", "engine"}
+    check("模块依赖图为严格无环 DAG 且底层零反向导入上层",
+          not cycles and not store_up and not ret_up,
+          f"cycles={cycles} store_up={store_up} ret_up={ret_up}")
+
+    # 反静默变冷检查：epistemic.py / injection_gate.py 的小节头不得含命令式法条词
+    cold_words = ("须直接", "切勿", "勿把", "请以", "必须回答", "严禁回答", "禁止建议")
+    ep_headers = re.findall(r"【[^】]+】", (sw_dir / "epistemic.py").read_text(encoding="utf-8") + (sw_dir / "injection_gate.py").read_text(encoding="utf-8"))
+    cold_hits = [h for h in ep_headers if any(w in h for w in cold_words)]
+    check("反静默变冷校验：认识论与门控注入小节头零命令式法条口吻", len(cold_hits) == 0, str(cold_hits))
+
+    # 单一版本真相源校验
+    pyproj_txt = (sw_dir.parent / "pyproject.toml").read_text(encoding="utf-8")
+    m_ver = re.search(r'version\s*=\s*"([^"]+)"', pyproj_txt)
+    check("版本单一真相源：__version__ == SCHEMA_VERSION == pyproject.toml",
+          m_ver is not None and m_ver.group(1) == mv3.__version__ == mv3.SCHEMA_VERSION,
+          f"pyproj={m_ver.group(1) if m_ver else None} pkg={mv3.__version__} schema={mv3.SCHEMA_VERSION}")
 
     print(f"\n合计 ok {ok} ｜ FAIL {bad}")
     return 0 if bad == 0 else 1
