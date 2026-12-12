@@ -22,6 +22,7 @@ import time
 from typing import Any, Sequence
 
 from .gentle_anchor import build_gentle_slots, should_emit_anchor
+from .injection_gate import gate_segment3_context
 from .metamemory import assemble_context
 
 
@@ -131,9 +132,20 @@ def compile_turn_messages(
             dyn_parts.append(s["text"])
             anchor_slot_ids.append(s["slot_id"])
 
-    dyn_recall_lines = [ln for ln in assembled["lines"] if not any(ln.startswith(f"[{f['source_seq']}] ") for f in store.active_facts(hard_only=True, read_scope=read_scope))]
-    if dyn_recall_lines:
-        dyn_parts.append("【顺手想起的旧话】\n" + "\n".join(dyn_recall_lines))
+    hard_prefixes = tuple(f"[{f['source_seq']}] " for f in store.active_facts(hard_only=True, read_scope=read_scope))
+    dyn_recall_lines = [
+        ln for ln in assembled["lines"]
+        if (not hard_prefixes or not ln.startswith(hard_prefixes)) and not ln.startswith("[约定#")
+    ]
+    gated = gate_segment3_context(
+        user_text=user_text,
+        now_ms=now,
+        recall_lines=dyn_recall_lines,
+        live_promises=store.live_promises(read_scope=read_scope),
+        persona_ledger=persona_ledger,
+        read_scope=read_scope,
+    )
+    dyn_parts.extend(gated["blocks"])
 
     dynamic_tail = "\n\n".join(dyn_parts)
     messages.append({"role": "system", "content": dynamic_tail})
@@ -143,6 +155,8 @@ def compile_turn_messages(
     dynamic_chars = len(dynamic_tail) + len(user_text)
     total_chars = max(1, cacheable_chars + dynamic_chars)
 
+    mm = dict(assembled["metamemory"])
+    mm["injection_gate"] = gated["gate_report"]
     return {
         "messages": messages,
         "cache_metrics": {
@@ -155,5 +169,5 @@ def compile_turn_messages(
             "anchor_reason": anchor_reason,
             "anchor_slots": anchor_slot_ids,
         },
-        "metamemory": assembled["metamemory"],
+        "metamemory": mm,
     }

@@ -52,7 +52,7 @@ class StillwaterEngine:
         )
         self.dag = ProvenanceDAG(self.store)
         self.persona = PersonaLedger(self.store, dag=self.dag)
-        self.consolidator = SleepConsolidator(self.store, shadow=self.shadow, graph=self.graph)
+        self.consolidator = SleepConsolidator(self.store, shadow=self.shadow, graph=self.graph, persona=self.persona)
         self.breaker = ToolCircuitBreaker()
         self.boundary = RelationshipBoundaryState()
 

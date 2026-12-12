@@ -601,6 +601,41 @@ def run_all() -> int:
           chat_out["reply"] == "来杯无糖乌龙茶吧！" and len(mcp.tool_schemas()) == 4 and mcp_res["found"])
     e_adp.close()
 
+    print("\n[四层动态人设（CAPS / RELATIONAL / 离线候选发现）+ Segment 3 极简相关性门控]")
+    e_p4 = mv3.StillwaterEngine(":memory:", base_role_card="你是一个真诚、有温度的陪伴者。", enable_vector=False)
+    t_p4 = ts(2026, 7, 1, 20, 0)
+    e_p4.ingest(seq=1, text="我累了的时候先别讲道理，陪我听两句就好。", role="user", ts_ms=t_p4)
+    e_p4.ingest(seq=2, text="以后叫我阿川吧。", role="user", ts_ms=t_p4 + 60_000)
+    e_p4.ingest(seq=3, text="欠你两篇书评，周五前交稿。", role="user", ts_ms=t_p4 + 120_000)
+    # 签署 CAPS 情境习惯
+    cap_p = e_p4.persona.propose(entry_id="CAPS_TIRED", track="CAPS", text="对方累或疲惫时：先安静陪着听，不急着讲道理", evidence_seq=1, authority="her_confirm")
+    e_p4.persona.confirm(entry_id="CAPS_TIRED", version=1, signed_by="her")
+    # 离线睡眠巩固自动发现 RELATIONAL 候选（严守 I2：仅进 candidate，未签署不进 active_view）
+    c_rep = e_p4.sleep_consolidate(now_ms=t_p4 + 180_000)
+    check("离线睡眠巩固自动发现 RELATIONAL 候选且未签署绝不静默生效(I2)",
+          c_rep["persona_candidates_discovered"] >= 1 and len(e_p4.persona.active_view(track="RELATIONAL")) == 0,
+          str(c_rep))
+    # 签署 RELATIONAL 默契
+    rel_row = e_p4.store.conn.execute("SELECT entry_id, version FROM persona_entries WHERE track='RELATIONAL' AND status='candidate' LIMIT 1").fetchone()
+    e_p4.persona.confirm(entry_id=rel_row["entry_id"], version=rel_row["version"], signed_by="her")
+
+    # 验证零默认门控：聊无关天气时，CAPS 和约定全部为 0（不霸屏）
+    pack_idle = e_p4.compile_turn("今天晚风真舒服呀", near_turns=[], now_ms=t_p4 + 3600_000)
+    ig_idle = pack_idle["metamemory"]["injection_gate"]
+    check("Segment 3 零默认门控：无关闲聊时 CAPS=0、约定=0（彻底杜绝待办霸屏）",
+          len(ig_idle["caps_injected"]) == 0 and len(ig_idle["promises_injected"]) == 0,
+          str(ig_idle))
+
+    # 验证复合句零误杀：“又累瘫了 + 问书评约定”同时命中 CAPS 习惯与书评约定
+    pack_mix = e_p4.compile_turn("今天加班累瘫了，对了上周我是不是还欠你书评？", near_turns=[], now_ms=t_p4 + 3700_000)
+    ig_mix = pack_mix["metamemory"]["injection_gate"]
+    dyn_txt = pack_mix["messages"][-2]["content"]
+    check("复合句零误杀：疲惫+追问约定同时激活 CAPS 习惯与对应约定，且 L0 原话置于最末紧邻用户消息",
+          "CAPS_TIRED" in ig_mix["caps_injected"] and 3 in ig_mix["promises_injected"]
+          and dyn_txt.find("【我平时的习惯】") < dyn_txt.find("【顺手想起的旧话】"),
+          str(ig_mix))
+    e_p4.close()
+
     print(f"\n合计 ok {ok} ｜ FAIL {bad}")
     return 0 if bad == 0 else 1
 

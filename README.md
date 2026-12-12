@@ -124,6 +124,7 @@ print(pack["cache_metrics"])
 - [docs/architecture.md](docs/architecture.md) — 统一认知架构总纲与性能/成本账本
 - [docs/memory-and-forgetting.md](docs/memory-and-forgetting.md) — M1–M7 认知记忆、检索与双强度四态遗忘（附 20 篇学术依据）
 - [docs/pollution-governance.md](docs/pollution-governance.md) — D1–D6 六道结构性抗污染防线与 44 项全收编
+- [docs/persona-and-injection.md](docs/persona-and-injection.md) — 四层动态人设模型（CONTRACT / CAPS / PORTRAIT & RELATIONAL / 离线候选发现）与 Segment 3 极简相关性门控注入
 - [docs/continuity-and-warmth.md](docs/continuity-and-warmth.md) — 隐状态降级连续性三原语与 6 条反冷感/保主体性审计
 - [docs/benchmark-714.md](docs/benchmark-714.md) — 714 题公开时间网格基准实测报告
 

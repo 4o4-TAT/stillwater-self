@@ -20,12 +20,13 @@ from .shadow_index import ShadowIndexer
 
 
 class SleepConsolidator:
-    def __init__(self, store, *, shadow: ShadowIndexer | None = None, graph: BipartiteGraphPPR | None = None):
+    def __init__(self, store, *, shadow: ShadowIndexer | None = None, graph: BipartiteGraphPPR | None = None, persona=None):
         self.store = store
         self.segmenter = EventSegmenter(store)
         self.shadow = shadow or ShadowIndexer(store)
         self.graph = graph or BipartiteGraphPPR(store)
         self.retention = RetentionEngine(store)
+        self.persona = persona
 
     def _rebuild_timeline_periods(self, *, manage_tx: bool = True) -> int:
         """构建 Conway 自传体宏观时间脉络索引（按自然月聚合事件与高频实体，纯指针索引不写摘要）。"""
@@ -72,6 +73,7 @@ class SleepConsolidator:
         inter = self.retention.apply_mild_interference()
         dorm = self.retention.sweep_to_dormant(now_ms=now)
         periods = self._rebuild_timeline_periods()
+        discovered = self.persona.discover_candidates() if self.persona is not None else []
         # 孤儿索引体检
         orphans = self.store.conn.execute(
             "SELECT COUNT(*) FROM shadow_anchors WHERE source_seq NOT IN (SELECT seq FROM episodes)"
@@ -85,6 +87,7 @@ class SleepConsolidator:
             "interference_demoted": inter["demoted"],
             "moved_to_dormant": dorm["moved_to_dormant"],
             "timeline_periods": periods,
+            "persona_candidates_discovered": len(discovered),
             "orphan_anchors": orphans,
         }
         self.store.log_audit("sleep_consolidation", "cycle", "M7-CLS", "offline_maintenance", report)

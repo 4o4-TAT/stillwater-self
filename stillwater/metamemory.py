@@ -156,15 +156,19 @@ def assemble_context(
     claim_signals = scan_evidence_claims(query, kept) if (enable_claim_shadow and kept) else []
     conflict_seqs = [c["source_seq"] for c in claim_signals if c["decision"] == "conflict"]
 
+    import time as _time
+    from .injection_gate import select_relevant_promises
+    now_ts = int(_time.time() * 1000) if now_ms is None else int(now_ms)
     hard_facts = store.active_facts(hard_only=True, read_scope=read_scope)[:8]
-    promises = store.live_promises(read_scope=read_scope)[:5]
+    all_promises = store.live_promises(read_scope=read_scope)
+    rel_promises = select_relevant_promises(all_promises, query, now_ms=now_ts, max_items=2)
     lines: list[str] = []
 
     for msg in ret.get("deflections") or []:
         lines.append(msg)
     for f in hard_facts:
         lines.append(f"[{f['source_seq']}] {f['subject']}·{f['attr']}：{f['value']}")
-    for p in promises[:3]:
+    for p in rel_promises:
         lines.append(f"[约定#{p['source_seq']}] {p['content'][:80]}")
 
     if not kept:

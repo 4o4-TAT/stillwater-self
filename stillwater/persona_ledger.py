@@ -26,7 +26,7 @@ from .claim_align import align_claim_pair
 from .provenance_dag import ProvenanceDAG
 from .write_gate import EMOTION_WORDS, normalize_scope, scope_allows
 
-TRACKS = ("CONTRACT", "PORTRAIT")
+TRACKS = ("CONTRACT", "PORTRAIT", "CAPS", "RELATIONAL")
 AUTHORITIES = ("init_frozen", "her_authored", "her_confirm", "owner_proposed")
 VALID_SIGNERS = {
     "init_frozen": {"owner", "l0_genesis"},
@@ -81,10 +81,12 @@ class PersonaLedger:
         if track == "CONTRACT" and support_node.startswith("portrait:"):
             return False, "I5", "CONTRACT 变更严禁以 PORTRAIT 自述作为门控依据"
 
-        # I8：PORTRAIT 候选只允许 his_explicit_statement
+        # I8：PORTRAIT 候选只允许 his_explicit_statement；RELATIONAL 允许共同经历 (shared_interaction / his_explicit_statement)；CAPS 允许情境习惯声明
         origin = str(payload.get("origin") or "his_explicit_statement").strip().lower()
         if track == "PORTRAIT" and (origin in FORBIDDEN_PORTRAIT_ORIGINS or origin != "his_explicit_statement"):
             return False, "I8", f"PORTRAIT 候选来源不合法: {origin}（仅允许 his_explicit_statement）"
+        if track == "RELATIONAL" and origin not in {"shared_interaction", "his_explicit_statement", "her_authored"}:
+            return False, "I8", f"RELATIONAL 候选来源不合法: {origin}"
 
         return True, "", ""
 
@@ -274,3 +276,99 @@ class PersonaLedger:
         ).fetchall()
         out = [dict(r) for r in rows if scope_allows(r["scope"], read_scope)]
         return list(reversed(out[:limit]))
+
+    def match_situational(
+        self,
+        query: str,
+        *,
+        tracks: tuple[str, ...] = ("CAPS", "RELATIONAL"),
+        read_scope: str = "private",
+        limit: int = 2,
+    ) -> list[dict[str, Any]]:
+        """零默认相关性门控：仅当当前对话真实命中某条 CAPS 情境习惯或 RELATIONAL 默契的语境词时才返回。"""
+        import re
+        q = (query or "").strip()
+        if len(q) < 2 or limit <= 0:
+            return []
+        q_tokens = set(re.findall(r"[A-Za-z0-9_]{2,}|[\u4e00-\u9fff]{2,}", q.lower()))
+        if not q_tokens:
+            return []
+        scored: list[tuple[int, dict[str, Any]]] = []
+        for tr in tracks:
+            for item in self.active_view(track=tr, read_scope=read_scope):
+                # 提取条文中“当…/如果…/遇到…”等情境侧或全文的 2+ 字词做交集匹配
+                txt = str(item.get("text") or "").lower()
+                # 优先取箭头/冒号前的情境触发部分，无分隔符则取全文
+                cue_part = re.split(r"(?:->|→|：|:|时[，,])", txt, maxsplit=1)[0] or txt
+                cue_tokens = set(re.findall(r"[A-Za-z0-9_]{2,}|[\u4e00-\u9fff]{2,}", cue_part))
+                # 将中文连续片段拆成单字/双字关键词，并按常见分隔词（或/和/、/与/及/时/对方）切分，避免“对方累或疲惫时”整段粘连
+                cue_units: set[str] = set()
+                for seg in re.split(r"(?:对方|用户|我|他|她|或|和|与|及|、|，|,|时|的|时候|遇到|如果|当)", cue_part):
+                    seg = seg.strip()
+                    if not seg:
+                        continue
+                    cue_units.add(seg)
+                    if len(seg) >= 2 and any("\u4e00" <= ch <= "\u9fff" for ch in seg):
+                        for i in range(len(seg) - 1):
+                            cue_units.add(seg[i : i + 2])
+                q_low = q.lower()
+                hits = 0
+                for ct in (cue_tokens | cue_units):
+                    if len(ct) >= 1 and ct in q_low:
+                        hits += 2 if len(ct) >= 2 else 1
+                for qt in q_tokens:
+                    if qt in cue_part:
+                        hits += 1
+                if hits > 0:
+                    scored.append((hits, item))
+        scored.sort(key=lambda x: (-x[0], x[1]["entry_id"]))
+        return [it for _, it in scored[:limit]]
+
+    def discover_candidates(self, *, min_occurrences: int = 2, read_scope: str = "private") -> list[dict[str, Any]]:
+        """离线只读候选发现器：从真实 L0 原话中发现反复出现的称呼/关系默契，生成待确认 candidate（严守 I2 零静默生效）。"""
+        import re
+        rows = self.store.conn.execute(
+            "SELECT seq, text, scope, trust_tier FROM episodes WHERE state='hot' AND trust_tier='L0_user_direct' ORDER BY seq ASC"
+        ).fetchall()
+        pat_call = re.compile(r"(?:以后叫我|改口叫我|你就叫我)([\u4e00-\u9fffA-Za-z0-9]{1,8})")
+        pat_pref = re.compile(r"(?:我(?:一直|平时|最)喜欢|我每次都|咱们以后就)([\u4e00-\u9fffA-Za-z0-9，、]{2,18})")
+        hits: dict[str, list[tuple[int, str, str]]] = {}
+        for r in rows:
+            if not scope_allows(r["scope"], read_scope):
+                continue
+            txt = r["text"] or ""
+            for m in pat_call.finditer(txt):
+                val = m.group(1).strip()
+                key = f"rel_nickname_{val}"
+                hits.setdefault(key, []).append((int(r["seq"]), r["scope"], f"对方希望我称呼他「{val}」"))
+            for m in pat_pref.finditer(txt):
+                val = m.group(1).strip("，、 ")
+                if len(val) >= 2:
+                    key = f"rel_habit_{val[:8]}"
+                    hits.setdefault(key, []).append((int(r["seq"]), r["scope"], f"相处中反复提到：{val}"))
+
+        created: list[dict[str, Any]] = []
+        for eid, occs in hits.items():
+            # 显式改口称呼 1 次即可提候选，普通习惯需达到 min_occurrences
+            need = 1 if eid.startswith("rel_nickname_") else min_occurrences
+            if len(occs) < need:
+                continue
+            exists = self.store.conn.execute(
+                "SELECT 1 FROM persona_entries WHERE entry_id=? AND status IN ('candidate','confirmed') LIMIT 1",
+                (eid,),
+            ).fetchone()
+            if exists:
+                continue
+            last_seq, sc, desc = occs[-1]
+            res = self.propose(
+                entry_id=eid,
+                track="RELATIONAL",
+                text=desc,
+                evidence_seq=last_seq,
+                authority="her_confirm",
+                scope=sc,
+                origin="shared_interaction",
+            )
+            if res.get("committed"):
+                created.append(res)
+        return created
