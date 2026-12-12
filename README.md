@@ -110,8 +110,9 @@ pip install -e ".[vector]"
 ### 2. 运行开箱示例与 112 项全量自动化自检
 
 ```bash
+python -X utf8 -m stillwater.arch_guard    # 12 维架构自检守卫（反静默变冷 / 零压缩 / C03 / DAG 无环 / 版本统一）
+python -X utf8 tests/test_all.py           # 112 项端到端自动化自检
 python -X utf8 examples/quickstart.py      # 30 行跑通全流程
-python -X utf8 tests/test_all.py           # 112 项端到端自动化自检（含 C03 / 四层人设 / 污染护盾 / DAG 无环 / 反静默变冷 / 版本统一）
 python -X utf8 examples/bench_perf.py      # 2000 轮检索延迟与 KV Cache 压测
 ```
 

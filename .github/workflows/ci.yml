@@ -12,5 +12,6 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+      - run: python -X utf8 -m stillwater.arch_guard
       - run: python -X utf8 tests/test_all.py
       - run: python -X utf8 examples/quickstart.py

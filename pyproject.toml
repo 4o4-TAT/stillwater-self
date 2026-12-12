@@ -19,5 +19,8 @@ vector = [
     "faiss-cpu>=1.8",
 ]
 
+[project.scripts]
+stillwater-guard = "stillwater.arch_guard:main"
+
 [tool.setuptools.packages.find]
 include = ["stillwater*"]
