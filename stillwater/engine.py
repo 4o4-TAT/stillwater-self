@@ -55,6 +55,7 @@ class StillwaterEngine:
         self.consolidator = SleepConsolidator(self.store, shadow=self.shadow, graph=self.graph, persona=self.persona)
         self.breaker = ToolCircuitBreaker()
         self.boundary = RelationshipBoundaryState()
+        self._last_tainted_seqs: list[int] = []
 
     def close(self) -> None:
         self.store.close()
@@ -81,10 +82,14 @@ class StillwaterEngine:
                 self.store.log_audit("crisis_skip_write", str(seq), "C06", crisis["tier"])
                 return {"committed": False, "crisis": crisis}
 
+        taint_inherit = list(self._last_tainted_seqs) if (role == "assistant" and self._last_tainted_seqs) else None
         res = self.store.add_episode(
             seq=seq, text=text, actor=act, role=role, ts_ms=ts_ms,
             conv=conv, scope=scope, confirmed=confirmed,
+            tainted_by_seqs=taint_inherit,
         )
+        if role == "assistant":
+            self._last_tainted_seqs = []
         if res.get("committed"):
             self.graph.add_episode_edges(seq, text)
             if self.vec.ready:
@@ -136,6 +141,7 @@ class StillwaterEngine:
             session_resume=session_resume,
             topic_switched=topic_switched,
         )
+        self._last_tainted_seqs = list((out.get("metamemory") or {}).get("tainted_context_seqs") or ())
         out["crisis"] = crisis
         out["boundary_state"] = {"mode": self.boundary.mode, "proactive_allowed": self.boundary.can_send_proactive()}
         return out

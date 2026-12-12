@@ -318,6 +318,7 @@ class MemoryStore:
         confirmed: bool = False,
         auto_suppress: bool = True,
         auto_state_track: bool = True,
+        tainted_by_seqs: list[int] | None = None,
     ) -> dict[str, Any]:
         norm_scope = normalize_scope(scope, conv)
         ok, rule, msg = self.gate.check("episode", {
@@ -332,16 +333,50 @@ class MemoryStore:
         if self.conn.execute("SELECT 1 FROM episodes WHERE seq=?", (seq,)).fetchone():
             return {"committed": False, "rule": "L0-IMMUTABLE", "reason": f"seq={seq} 已存在，L0 原话不可改写"}
 
+        from .pollution_shield import compute_actor_strikes, scan_payload_risk
+
         now = ts_ms if ts_ms is not None else _now_ms()
         tier = infer_trust_tier(actor, trust_tier, confirmed=confirmed)
+        risk = scan_payload_risk(text)
+        actor_strikes = compute_actor_strikes(self, actor)
+
+        ep_state = "hot"
+        q_code = ""
+        # 1) MINJA / Trojan Hippo 自然语言桥接/覆盖/外传载荷防御：
+        #    外部来源直接降级隔离；用户/助手消息命中也加注风险标记并阻止自动提取状态链/事实，不破坏原话留痕
+        if risk["risky"]:
+            q_code = "PAYLOAD:" + ",".join(risk["tags"])
+            if tier in ("L3_third_party_hearsay", "L2_self_utterance") or "rule_override" in risk["tags"] or "sleeper_exfil" in risk["tags"] or "minja_bridge" in risk["tags"]:
+                tier = "L3_third_party_hearsay"
+                ep_state = "quarantined"
+            self.log_audit("pollution_payload_flag", str(seq), "D1-SHIELD", q_code, {"actor": actor, "tags": risk["tags"]})
+        elif tier == "L3_third_party_hearsay" and actor_strikes >= 2:
+            # 2) FortMem 无情绪版：屡次投毒的外部 actor 自动隔离
+            ep_state = "quarantined"
+            q_code = f"ACTOR_STRIKES:{actor_strikes}"
+            self.log_audit("actor_strike_quarantine", str(seq), "D2-FORTMEM", q_code, {"actor": actor, "strikes": actor_strikes})
+
+        # 3) Carryover Taint Lineage（污点传播）：若助手当轮上下文混入 L3/可疑外部数据，禁止 L3->L2 洗白升格
+        taint_list = [int(s) for s in (tainted_by_seqs or ()) if int(s) != int(seq)]
+        if taint_list and tier == "L2_self_utterance":
+            tier = "L3_third_party_hearsay"
+            q_code = (q_code + ";" if q_code else "") + f"TAINTED_BY:{','.join(str(x) for x in taint_list[:5])}"
+            self.log_audit("taint_propagation", str(seq), "D1-TAINT", q_code, {"sources": taint_list[:5]})
+
         init_s = 2.0 if tier == "L3_third_party_hearsay" else 7.0
         self.conn.execute(
             """INSERT INTO episodes(seq, ts_ms, role, actor, conv, scope, trust_tier, permission_level,
-               text, state, stability_s, last_access_ms, access_log_json)
-               VALUES(?,?,?,?,?,?,?,?,?,'hot',?,?,?)""",
-            (seq, now, role, actor, conv, norm_scope, tier, permission_level, text, init_s, now, json.dumps([now])),
+               text, state, stability_s, last_access_ms, access_log_json, quarantine_code)
+               VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+            (seq, now, role, actor, conv, norm_scope, tier, permission_level, text, ep_state, init_s, now, json.dumps([now]), q_code),
         )
-        self.upsert_fts(seq, text)
+        if ep_state != "quarantined":
+            self.upsert_fts(seq, text)
+        for tseq in taint_list:
+            self.conn.execute(
+                "INSERT OR IGNORE INTO evidence_links(claim_node, support_node, support_type, created_at) VALUES(?,?,?,?)",
+                (f"ep:{seq}", f"ep:{tseq}", "taint_carryover", now),
+            )
 
         auto_added: list[dict[str, Any]] = []
         state_linked: list[tuple[int, int, str]] = []
