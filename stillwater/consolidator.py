@@ -27,7 +27,7 @@ class SleepConsolidator:
         self.graph = graph or BipartiteGraphPPR(store)
         self.retention = RetentionEngine(store)
 
-    def _rebuild_timeline_periods(self) -> int:
+    def _rebuild_timeline_periods(self, *, manage_tx: bool = True) -> int:
         """构建 Conway 自传体宏观时间脉络索引（按自然月聚合事件与高频实体，纯指针索引不写摘要）。"""
         rows = self.store.conn.execute("SELECT * FROM events ORDER BY started_at ASC").fetchall()
         by_month: dict[str, list[dict[str, Any]]] = defaultdict(list)
@@ -36,7 +36,7 @@ class SleepConsolidator:
             dt = _dt.datetime.fromtimestamp(ev["started_at"] / 1000.0)
             by_month[dt.strftime("%Y-%m")].append(ev)
 
-        with self.store.conn:
+        def _apply():
             self.store.conn.execute("DELETE FROM timeline_periods")
             for ym, evs in sorted(by_month.items()):
                 ent_freq: dict[str, int] = defaultdict(int)
@@ -56,6 +56,11 @@ class SleepConsolidator:
                         json.dumps(top_ents, ensure_ascii=False),
                     ),
                 )
+        if manage_tx:
+            with self.store.conn:
+                _apply()
+        else:
+            _apply()
         return len(by_month)
 
     def run_cycle(self, *, now_ms: int | None = None) -> dict[str, Any]:

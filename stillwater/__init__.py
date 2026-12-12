@@ -26,6 +26,7 @@ from .persona_ledger import PersonaLedger
 from .context_compiler import build_static_prefix, compile_turn_messages
 from .continuity import create_seal, rehydrate, evaluate_ipse_gauge, attribute_shift
 from .safety_policy import assess_crisis_tier, RelationshipBoundaryState
+from .adapters import ChannelAdapter, MCPToolRouter, OpenAIAdapter, TurnEvent
 from .engine import StillwaterEngine
 
 __all__ = [

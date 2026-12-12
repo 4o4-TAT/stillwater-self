@@ -545,6 +545,62 @@ def run_all() -> int:
     check("C07 用户要求暂停后立即关闭主动推送（无棘轮）", not eng.boundary.can_send_proactive())
     eng.close()
 
+    print("\n[C03 四层一致性回归 + 约定防误抽 + Top-K 自产配额 + 通用适配层]")
+    # 1) C03 跨序号派生残留与空库重建（完整复现第三方 Issue-C03 全部 6 项验收条件）
+    e_c03 = mv3.StillwaterEngine(":memory:", enable_vector=False)
+    db_c03 = e_c03.store.conn
+    marker = "bluebook713"
+    e_c03.ingest(seq=1, text=f"这次读书会的代号是 {marker}", ts_ms=1760000000000)
+    e_c03.ingest(seq=2, text="收到。", role="assistant", ts_ms=1760000001000)
+    e_c03.ingest(seq=3, text=f"另一场独立活动也用了 {marker}", ts_ms=1760003600000)
+    e_c03.sleep_consolidate(now_ms=1760003700000)
+    p1 = e_c03.purge(1)
+    fts_after_1 = [r[0] for r in db_c03.execute("SELECT source_seq FROM fts_episodes WHERE fts_episodes MATCH ?", (marker,)).fetchall()]
+    check("C03 删 seq=1 后 seq=2 原话保留且其索引不再继承代号，独立来源 seq=3 完好",
+          p1["purged"] and e_c03.store.get_episode(2)["text"] == "收到。" and fts_after_1 == [3],
+          f"p1={p1['purged']} fts={fts_after_1}")
+    e_c03.purge(2)
+    e_c03.purge(3)
+    e_c03.sleep_consolidate(now_ms=1760000700000)
+    ev_left = db_c03.execute("SELECT COUNT(*) FROM events").fetchone()[0]
+    tl_left = db_c03.execute("SELECT COUNT(*) FROM timeline_periods").fetchone()[0]
+    check("C03 全量删空并巩固后 events 与 timeline_periods 彻底清零", ev_left == 0 and tl_left == 0, f"ev={ev_left} tl={tl_left}")
+
+    # 2) VectorBackend 失败可见 + 幂等重试（模拟后端异常）
+    from unittest.mock import Mock
+    vb = mv3.VectorBackend(enable_model=False)
+    vb._np = Mock()
+    vb._index = Mock()
+    vb._index.remove_ids.side_effect = RuntimeError("simulated failure")
+    vb._mem_vecs[1] = object()
+    r_fail = vb.remove_status(1)
+    vb._index.remove_ids.side_effect = None
+    r_retry = vb.remove_status(1)
+    r_idem = vb.remove_status(1)
+    check("C03 VectorBackend 区分 failed/removed/not_found 且失败后支持幂等重试",
+          r_fail["status"] == "failed" and r_retry["status"] == "removed" and r_idem["status"] == "not_found"
+          and vb._index.remove_ids.call_count == 2,
+          f"{r_fail} / {r_retry} / {r_idem}")
+    e_c03.close()
+
+    # 3) 约定抽取防误把普通感想当待办
+    from stillwater.utterance_signals import extract_state_signals
+    check("约定抽取不再把普通感想（标语提醒我不要放弃）误抽为待办",
+          len(extract_state_signals("那张标语一直提醒我不要放弃，心里很暖。")) == 0
+          and len(extract_state_signals("明天记得提醒我给猫买粮。")) >= 1)
+
+    # 4) 通用适配层（OpenAIAdapter / ChannelAdapter / MCPToolRouter）
+    e_adp = mv3.StillwaterEngine(":memory:", enable_vector=False)
+    ch = mv3.ChannelAdapter(e_adp)
+    ch.on_message(mv3.TurnEvent(text="我平时最爱喝无糖乌龙茶。", role="user", conv_id="discord-1", scope="private"))
+    oai = mv3.OpenAIAdapter(e_adp, conv_id="discord-1")
+    chat_out = oai.chat("推荐点喝的", lambda msgs: "来杯无糖乌龙茶吧！")
+    mcp = mv3.MCPToolRouter(e_adp)
+    mcp_res = mcp.dispatch("memory_trace", {"seq": 1, "radius": 1})
+    check("通用适配层（Channel/OpenAI/MCP）端到端打通",
+          chat_out["reply"] == "来杯无糖乌龙茶吧！" and len(mcp.tool_schemas()) == 4 and mcp_res["found"])
+    e_adp.close()
+
     print(f"\n合计 ok {ok} ｜ FAIL {bad}")
     return 0 if bad == 0 else 1
 

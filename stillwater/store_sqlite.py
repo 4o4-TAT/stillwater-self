@@ -182,6 +182,20 @@ CREATE TABLE IF NOT EXISTS timeline_periods (
     entities_json TEXT NOT NULL DEFAULT '[]'
 );
 
+-- C03 跨存储事务性发件箱（零正文，仅存操作 ID、目标 seq、外部后端状态与重试计数）
+CREATE TABLE IF NOT EXISTS outbox_ops (
+    op_id TEXT PRIMARY KEY,
+    op_type TEXT NOT NULL,
+    target_seq INTEGER NOT NULL,
+    backend TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',
+    retries INTEGER NOT NULL DEFAULT 0,
+    last_error TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_outbox_status ON outbox_ops(status, target_seq);
+
 -- 统一动态人设双轨双时态账本（CONTRACT / PORTRAIT + 叙事身份里程碑）
 CREATE TABLE IF NOT EXISTS persona_entries (
     pid INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -581,8 +595,54 @@ class MemoryStore:
         self.conn.commit()
         return cur.rowcount > 0
 
-    def purge_episode(self, seq: int, *, reason: str = "user_delete_request") -> dict[str, Any]:
+    def flush_outbox(self, target_seq: int | None = None) -> dict[str, Any]:
+        """执行/重试待处理的跨存储外部清理发件箱任务（如 FAISS 向量移除）。"""
+        sql = "SELECT * FROM outbox_ops WHERE status IN ('pending', 'failed')"
+        params: list[Any] = []
+        if target_seq is not None:
+            sql += " AND target_seq=?"
+            params.append(int(target_seq))
+        rows = self.conn.execute(sql + " ORDER BY created_at ASC", params).fetchall()
+        completed, failed = 0, 0
+        errors: list[str] = []
+        for r in rows:
+            op_id, seq_i = r["op_id"], int(r["target_seq"])
+            now = _now_ms()
+            try:
+                for h in self._vector_purge_hooks:
+                    h(seq_i)
+                with self.conn:
+                    self.conn.execute(
+                        "UPDATE outbox_ops SET status='done', retries=retries+1, last_error='', updated_at=? WHERE op_id=?",
+                        (now, op_id),
+                    )
+                completed += 1
+            except Exception as exc:
+                err = str(exc)[:200]
+                errors.append(err)
+                with self.conn:
+                    self.conn.execute(
+                        "UPDATE outbox_ops SET status='failed', retries=retries+1, last_error=?, updated_at=? WHERE op_id=?",
+                        (err, now, op_id),
+                    )
+                failed += 1
+        return {"completed": completed, "failed": failed, "errors": errors}
+
+    def purge_episode(
+        self,
+        seq: int,
+        *,
+        reason: str = "user_delete_request",
+        rebuild_derived: bool = True,
+    ) -> dict[str, Any]:
+        """C03 四层一致性物理删除：数据血缘 → 单 ACID 事务（含派生重算）→ 事务性发件箱 → 完整性校验。"""
+        from .segmentation import EventSegmenter
+        from .shadow_index import ShadowIndexer
+        from .consolidator import SleepConsolidator
+
         counts: dict[str, int] = {}
+        op_id = f"purge_vec_{seq}_{_now_ms()}"
+        now = _now_ms()
         with self.conn:
             to_visit, visited, dep_fids = [f"ep:{seq}"], {f"ep:{seq}"}, set()
             while to_visit:
@@ -613,15 +673,40 @@ class MemoryStore:
             counts["milestones"] = self.conn.execute("DELETE FROM narrative_milestones WHERE source_seq=?", (seq,)).rowcount
             counts["persona_candidates"] = self.conn.execute("DELETE FROM persona_entries WHERE evidence_seq=? AND status='candidate'", (seq,)).rowcount
             counts["evidence_links"] = self.conn.execute("DELETE FROM evidence_links WHERE claim_node=? OR support_node=?", (f"ep:{seq}", f"ep:{seq}")).rowcount
+
+            # 同一事务内按剩余 L0 原话重算派生表，彻底消除相邻消息 partner_text / events / timeline_periods 残留
+            if rebuild_derived:
+                EventSegmenter(self).rebuild_events(manage_tx=False)
+                ShadowIndexer(self).rebuild_all(manage_tx=False, update_vectors=False)
+                SleepConsolidator(self)._rebuild_timeline_periods(manage_tx=False)
+
+            if self._vector_purge_hooks:
+                self.conn.execute(
+                    """INSERT INTO outbox_ops(op_id, op_type, target_seq, backend, status, retries, last_error, created_at, updated_at)
+                       VALUES(?,?,?,?,?,?,?,?,?)""",
+                    (op_id, "purge_vector", int(seq), "vector", "pending", 0, "", now, now),
+                )
             self.conn.execute(
                 "INSERT INTO audit_log(action, target_id, rule, reason, ts_ms, meta_json) VALUES(?,?,?,?,?,?)",
-                ("purge", str(seq), "C03", reason, _now_ms(), json.dumps({"deleted": counts}, ensure_ascii=False)),
+                ("purge", str(seq), "C03", reason, now, json.dumps({"deleted": counts, "op_id": op_id}, ensure_ascii=False)),
             )
-        vec_removed = sum(int(h(seq) or 0) for h in self._vector_purge_hooks)
-        counts["vectors"] = vec_removed
-        return {"purged": True, "seq": seq, "deleted": counts}
+
+        outbox_res = self.flush_outbox(target_seq=seq) if self._vector_purge_hooks else {"completed": 0, "failed": 0, "errors": []}
+        counts["vectors"] = outbox_res["completed"]
+        verify = self.delete_verify(seq)
+        ok = bool(verify["ok"] and outbox_res["failed"] == 0)
+        return {
+            "purged": ok,
+            "status": "completed" if ok else "failed_retryable",
+            "seq": seq,
+            "op_id": op_id,
+            "deleted": counts,
+            "outbox": outbox_res,
+            "verify": verify,
+        }
 
     def delete_verify(self, seq: int) -> dict[str, Any]:
+        ep_count = self.conn.execute("SELECT COUNT(*) FROM episodes").fetchone()[0]
         checks = {
             "episodes": self.conn.execute("SELECT COUNT(*) FROM episodes WHERE seq=?", (seq,)).fetchone()[0],
             "facts": self.conn.execute("SELECT COUNT(*) FROM facts WHERE source_seq=?", (seq,)).fetchone()[0],
@@ -632,6 +717,14 @@ class MemoryStore:
             "state_links": self.conn.execute("SELECT COUNT(*) FROM state_links WHERE prev_seq=? OR next_seq=?", (seq, seq)).fetchone()[0],
             "milestones": self.conn.execute("SELECT COUNT(*) FROM narrative_milestones WHERE source_seq=?", (seq,)).fetchone()[0],
             "evidence_links": self.conn.execute("SELECT COUNT(*) FROM evidence_links WHERE claim_node=? OR support_node=?", (f"ep:{seq}", f"ep:{seq}")).fetchone()[0],
+            "pending_outbox": self.conn.execute(
+                "SELECT COUNT(*) FROM outbox_ops WHERE target_seq=? AND status != 'done'", (seq,)
+            ).fetchone()[0],
+            "orphan_events": (
+                self.conn.execute("SELECT COUNT(*) FROM events").fetchone()[0] if ep_count == 0
+                else self.conn.execute("SELECT COUNT(*) FROM events WHERE start_seq=? AND end_seq=?", (seq, seq)).fetchone()[0]
+            ),
+            "orphan_timelines": self.conn.execute("SELECT COUNT(*) FROM timeline_periods").fetchone()[0] if ep_count == 0 else 0,
         }
         return {"ok": all(v == 0 for v in checks.values()), "residual": checks}
 

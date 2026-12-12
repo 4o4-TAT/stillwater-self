@@ -144,7 +144,7 @@ def extract_auto_suppress_rules(text: str) -> list[dict[str, Any]]:
 _STATE_RULES: tuple[tuple[str, re.Pattern, str], ...] = (
     ("debt_open", re.compile(r"(?:欠你|答应你|答应过|记着|先记着).{0,16}(?:件|个|次|杯|顿|条|篇|本|首|部|份|道)"), "promise"),
     ("debt_update", re.compile(r"(?:先还一件|还一件|还了.{0,4}件|还剩.{0,4}件|已经讲了|讲过.{0,4}件|算还清|都还完了)"), "promise_update"),
-    ("reminder_open", re.compile(r"(?:提醒我|叫我|记得提醒|别忘了提醒).{2,20}"), "promise"),
+    ("reminder_open", re.compile(r"(?:请|帮我|记得|别忘了|到时候|明天|明早|今晚|下周|周末|回头|待会|一会儿).{0,6}(?:提醒我|叫我)(?!们|不要放弃|想起|回忆|珍惜).{2,20}"), "promise"),
     ("schedule_update", re.compile(r"(?:接送(?:时间|表)?(?:搞清楚|定了)|改期|改成|改去|改为|推迟到|提前到|不去了|取消了)"), "state_change"),
     ("progress_update", re.compile(r"(?:发来报价|拿到报价|先别排制作|商量预算|进行到|谈妥了|签了|搬过去|搬到|改口叫|以后叫我)"), "state_change"),
 )

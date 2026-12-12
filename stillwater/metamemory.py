@@ -138,8 +138,20 @@ def assemble_context(
                 picked.append(c)
             kept = sorted(picked, key=lambda x: x.get("score", 0.0))
         else:
-            # 普通查询：先截断到 top_k 后再次复核自产占比 ≤ 0.30（防尾部截断改变比例）
-            kept = kept[-top_k:]
+            # 普通查询：在最终 Top-K 截断阶段严格强制自产占比 ≤ effective_self_ratio（防候选池限额被尾部截断破坏）
+            top_by_score = sorted(kept, key=lambda x: x.get("score", 0.0), reverse=True)
+            max_self_final = int(math.floor(top_k * effective_self_ratio + 1e-9))
+            picked: list[dict[str, Any]] = []
+            picked_self = 0
+            for c in top_by_score:
+                if len(picked) >= top_k:
+                    break
+                if c.get("trust_tier") == "L2_self_utterance":
+                    if picked_self >= max_self_final:
+                        continue
+                    picked_self += 1
+                picked.append(c)
+            kept = sorted(picked, key=lambda x: x.get("score", 0.0))
 
     claim_signals = scan_evidence_claims(query, kept) if (enable_claim_shadow and kept) else []
     conflict_seqs = [c["source_seq"] for c in claim_signals if c["decision"] == "conflict"]
@@ -152,8 +164,8 @@ def assemble_context(
         lines.append(msg)
     for f in hard_facts:
         lines.append(f"[{f['source_seq']}] {f['subject']}·{f['attr']}：{f['value']}")
-    for p in promises:
-        lines.append(f"[约定#{p['source_seq']}] {p['content']}")
+    for p in promises[:3]:
+        lines.append(f"[约定#{p['source_seq']}] {p['content'][:80]}")
 
     if not kept:
         lines.append("（手头没有翻到相关旧记录，不记得就坦然说记不清）")

@@ -51,11 +51,16 @@ class EventSegmenter:
         self.gap_ms = gap_ms
         self.max_turns = max_turns
 
-    def rebuild_events(self) -> dict[str, int]:
+    def rebuild_events(self, *, manage_tx: bool = True) -> dict[str, int]:
         rows = self.store.conn.execute(
             "SELECT seq, ts_ms, conv, text FROM episodes ORDER BY seq ASC"
         ).fetchall()
         if not rows:
+            if manage_tx:
+                with self.store.conn:
+                    self.store.conn.execute("DELETE FROM events")
+            else:
+                self.store.conn.execute("DELETE FROM events")
             return {"events": 0, "episodes": 0}
 
         buckets: list[list[dict[str, Any]]] = []
@@ -86,7 +91,7 @@ class EventSegmenter:
         if cur:
             buckets.append(cur)
 
-        with self.store.conn:
+        def _apply():
             self.store.conn.execute("DELETE FROM events")
             for idx, group in enumerate(buckets, 1):
                 eid = f"ev_{idx:05d}"
@@ -104,4 +109,9 @@ class EventSegmenter:
                 )
                 for g in group:
                     self.store.conn.execute("UPDATE episodes SET event_id=? WHERE seq=?", (eid, g["seq"]))
+        if manage_tx:
+            with self.store.conn:
+                _apply()
+        else:
+            _apply()
         return {"events": len(buckets), "episodes": len(rows)}

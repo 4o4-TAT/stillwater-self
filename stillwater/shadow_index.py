@@ -181,16 +181,28 @@ class VectorBackend:
     def upsert(self, seq: int, text: str) -> bool:
         return self.upsert_batch([int(seq)], [text]) > 0
 
-    def remove(self, seq: int) -> int:
-        removed = 1 if int(seq) in self._mem_vecs else 0
-        self._mem_vecs.pop(int(seq), None)
-        if self._index is not None and removed:
+    def remove_status(self, seq: int) -> dict[str, Any]:
+        """带状态返回的安全向量移除：区分 removed / not_found / failed，失败不提前删内存追踪，支持幂等重试。"""
+        sq = int(seq)
+        in_mem = sq in self._mem_vecs
+        if not in_mem and self._index is None:
+            return {"status": "not_found", "removed": 0, "error": ""}
+        if self._index is not None and in_mem:
             try:
-                ids = self._np.array([int(seq)], dtype=self._np.int64)
+                ids = self._np.array([sq], dtype=self._np.int64)
                 self._index.remove_ids(ids)
-            except Exception:
-                pass
-        return removed
+            except Exception as exc:
+                return {"status": "failed", "removed": 0, "error": str(exc)}
+        if in_mem:
+            self._mem_vecs.pop(sq, None)
+            return {"status": "removed", "removed": 1, "error": ""}
+        return {"status": "not_found", "removed": 0, "error": ""}
+
+    def remove(self, seq: int) -> int:
+        res = self.remove_status(seq)
+        if res["status"] == "failed":
+            raise RuntimeError(res["error"] or f"vector remove failed for seq={seq}")
+        return int(res["removed"])
 
     def search(self, query: str, top_k: int = 30) -> list[tuple[int, float]]:
         if not self.ready or not self._mem_vecs:
@@ -220,7 +232,7 @@ class ShadowIndexer:
         self.vec = vector_backend or VectorBackend(enable_model=False)
         self.store.register_vector_purge_hook(self.vec.remove)
 
-    def rebuild_all(self) -> dict[str, int]:
+    def rebuild_all(self, *, manage_tx: bool = True, update_vectors: bool = True) -> dict[str, int]:
         rows = self.store.conn.execute(
             """SELECT e.seq, e.ts_ms, e.conv, e.role, e.text, e.event_id,
                       COALESCE(ev.topic_keys, '') AS topic_keys
@@ -234,8 +246,9 @@ class ShadowIndexer:
         batch_seqs: list[int] = []
         batch_texts: list[str] = []
 
-        with self.store.conn:
+        def _apply():
             self.store.conn.execute("DELETE FROM shadow_anchors")
+            self.store.conn.execute("DELETE FROM fts_episodes")
             for idx, ep in enumerate(eps):
                 prev_ents = prev_by_conv.get(ep["conv"], [])
                 # 同会话紧邻的搭档回复（user <-> assistant 互作语境消歧）
@@ -260,5 +273,11 @@ class ShadowIndexer:
                 batch_seqs.append(int(ep["seq"]))
                 batch_texts.append(anchor)
 
-        vec_count = self.vec.upsert_batch(batch_seqs, batch_texts) if self.vec.ready else 0
+        if manage_tx:
+            with self.store.conn:
+                _apply()
+        else:
+            _apply()
+
+        vec_count = self.vec.upsert_batch(batch_seqs, batch_texts) if (update_vectors and self.vec.ready and batch_seqs) else 0
         return {"anchors": len(batch_seqs), "vectors": vec_count}
