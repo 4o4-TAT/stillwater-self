@@ -15,3 +15,6 @@ venv/
 models/
 .DS_Store
 Thumbs.db
+
+# 协议变更的历史备份，不留在仓库里
+LICENSE.MIT.bak-*
