@@ -9,5 +9,6 @@
 from .channel import ChannelAdapter, TurnEvent
 from .mcp_tools import MCPToolRouter
 from .openai_compat import OpenAIAdapter
+from .sync_bridge import ExternalSyncBridge
 
-__all__ = ["ChannelAdapter", "TurnEvent", "OpenAIAdapter", "MCPToolRouter"]
+__all__ = ["ChannelAdapter", "TurnEvent", "OpenAIAdapter", "MCPToolRouter", "ExternalSyncBridge"]

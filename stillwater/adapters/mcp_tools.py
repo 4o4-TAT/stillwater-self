@@ -11,7 +11,7 @@ from ..engine import StillwaterEngine
 
 
 class MCPToolRouter:
-    """暴露 4 个标准 MCP 工具：memory_ingest / memory_compile / memory_trace / memory_purge。"""
+    """暴露 5 个标准 MCP 工具：memory_ingest / memory_compile / memory_fragment / memory_trace / memory_purge。"""
 
     def __init__(self, engine: StillwaterEngine):
         self.engine = engine
@@ -44,7 +44,24 @@ class MCPToolRouter:
                     "properties": {
                         "user_text": {"type": "string"},
                         "read_scope": {"type": "string", "default": "private"},
+                        "persona_id": {"type": "string", "default": "default"},
+                        "include_hard_facts": {"type": "boolean", "default": True},
                         "top_k": {"type": "integer", "default": 5},
+                    },
+                    "required": ["user_text"],
+                },
+            },
+            {
+                "name": "memory_fragment",
+                "description": "Compile a plain-text dynamic tail memory fragment for direct host prompt slot injection.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "user_text": {"type": "string"},
+                        "persona_id": {"type": "string", "default": "default"},
+                        "read_scope": {"type": "string", "default": "private"},
+                        "top_k": {"type": "integer", "default": 5},
+                        "include_hard_facts": {"type": "boolean", "default": False},
                     },
                     "required": ["user_text"],
                 },
@@ -90,7 +107,17 @@ class MCPToolRouter:
             return self.engine.compile_turn(
                 user_text=str(arguments["user_text"]),
                 read_scope=str(arguments.get("read_scope", "private")),
+                persona_id=str(arguments.get("persona_id", "default")),
+                include_hard_facts=bool(arguments.get("include_hard_facts", True)),
                 top_k=int(arguments.get("top_k", 5)),
+            )
+        if name == "memory_fragment":
+            return self.engine.compile_fragment(
+                user_text=str(arguments["user_text"]),
+                persona_id=str(arguments.get("persona_id", "default")),
+                read_scope=str(arguments.get("read_scope", "private")),
+                top_k=int(arguments.get("top_k", 5)),
+                include_hard_facts=bool(arguments.get("include_hard_facts", False)),
             )
         if name == "memory_trace":
             return self.engine.retriever.memory_trace(

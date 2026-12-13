@@ -201,6 +201,7 @@ CREATE INDEX IF NOT EXISTS idx_outbox_status ON outbox_ops(status, target_seq);
 -- 统一动态人设双轨双时态账本（CONTRACT / PORTRAIT + 叙事身份里程碑）
 CREATE TABLE IF NOT EXISTS persona_entries (
     pid INTEGER PRIMARY KEY AUTOINCREMENT,
+    persona_id TEXT NOT NULL DEFAULT 'default',
     entry_id TEXT NOT NULL,
     version INTEGER NOT NULL,
     track TEXT NOT NULL,
@@ -217,13 +218,14 @@ CREATE TABLE IF NOT EXISTS persona_entries (
     t_valid_from INTEGER NOT NULL,
     t_valid_to INTEGER DEFAULT NULL,
     t_recorded_at INTEGER NOT NULL,
-    UNIQUE(entry_id, version)
+    UNIQUE(persona_id, entry_id, version)
 );
-CREATE INDEX IF NOT EXISTS idx_persona_active ON persona_entries(track, status, scope);
-CREATE INDEX IF NOT EXISTS idx_persona_eid ON persona_entries(entry_id, version);
+CREATE INDEX IF NOT EXISTS idx_persona_active ON persona_entries(persona_id, track, status, scope);
+CREATE INDEX IF NOT EXISTS idx_persona_eid ON persona_entries(persona_id, entry_id, version);
 
 CREATE TABLE IF NOT EXISTS narrative_milestones (
     mid INTEGER PRIMARY KEY AUTOINCREMENT,
+    persona_id TEXT NOT NULL DEFAULT 'default',
     title TEXT NOT NULL,
     source_seq INTEGER NOT NULL,
     event_id TEXT DEFAULT '',
@@ -283,6 +285,12 @@ class MemoryStore:
             self.conn.execute("ALTER TABLE suppress_rules ADD COLUMN context_terms_json TEXT NOT NULL DEFAULT '[]'")
         if "rule_hint" not in cols:
             self.conn.execute("ALTER TABLE suppress_rules ADD COLUMN rule_hint TEXT NOT NULL DEFAULT ''")
+        pe_cols = {r["name"] for r in self.conn.execute("PRAGMA table_info(persona_entries)").fetchall()}
+        if "persona_id" not in pe_cols:
+            self.conn.execute("ALTER TABLE persona_entries ADD COLUMN persona_id TEXT NOT NULL DEFAULT 'default'")
+        nm_cols = {r["name"] for r in self.conn.execute("PRAGMA table_info(narrative_milestones)").fetchall()}
+        if "persona_id" not in nm_cols:
+            self.conn.execute("ALTER TABLE narrative_milestones ADD COLUMN persona_id TEXT NOT NULL DEFAULT 'default'")
         self.conn.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('schema_version',?)", (SCHEMA_VERSION,))
         self.conn.commit()
         self.gate = WriteGate(mode=gate_mode, audit_fn=self.log_audit)
@@ -342,7 +350,7 @@ class MemoryStore:
             return {"committed": False, "rule": "L0-IMMUTABLE", "reason": f"seq={seq} 已存在，L0 原话不可改写"}
 
         now = ts_ms if ts_ms is not None else _now_ms()
-        tier = infer_trust_tier(actor, trust_tier, confirmed=confirmed)
+        tier = infer_trust_tier(actor, trust_tier, confirmed=confirmed, role=role)
         risk = scan_payload_risk(text)
         actor_strikes = compute_actor_strikes(self, actor)
 
@@ -846,10 +854,10 @@ class MemoryStore:
                 )
             for pe in snapshot.get("persona_entries") or []:
                 self.conn.execute(
-                    """INSERT OR IGNORE INTO persona_entries(entry_id, version, track, scope, authority, origin,
+                    """INSERT OR IGNORE INTO persona_entries(persona_id, entry_id, version, track, scope, authority, origin,
                        status, text, evidence_seq, signed_by, warrant_seq, supersedes_ver, conflicts_with_json,
-                       t_valid_from, t_valid_to, t_recorded_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-                    (pe["entry_id"], pe["version"], pe["track"], pe.get("scope", "private"), pe["authority"],
+                       t_valid_from, t_valid_to, t_recorded_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                    (pe.get("persona_id", "default"), pe["entry_id"], pe["version"], pe["track"], pe.get("scope", "private"), pe["authority"],
                      pe.get("origin", "his_explicit_statement"), pe["status"], pe["text"], pe.get("evidence_seq"),
                      pe.get("signed_by", ""), pe.get("warrant_seq"), pe.get("supersedes_ver"),
                      pe.get("conflicts_with_json", "[]"), pe["t_valid_from"], pe.get("t_valid_to"), pe["t_recorded_at"]),
@@ -857,8 +865,8 @@ class MemoryStore:
                 counts["persona_entries"] += 1
             for nm in snapshot.get("narrative_milestones") or []:
                 self.conn.execute(
-                    "INSERT INTO narrative_milestones(title, source_seq, event_id, scope, created_at, status) VALUES(?,?,?,?,?,?)",
-                    (nm["title"], nm["source_seq"], nm.get("event_id", ""), nm.get("scope", "private"), nm["created_at"], nm.get("status", "active")),
+                    "INSERT INTO narrative_milestones(persona_id, title, source_seq, event_id, scope, created_at, status) VALUES(?,?,?,?,?,?,?)",
+                    (nm.get("persona_id", "default"), nm["title"], nm["source_seq"], nm.get("event_id", ""), nm.get("scope", "private"), nm["created_at"], nm.get("status", "active")),
                 )
                 counts["narrative_milestones"] += 1
         return counts

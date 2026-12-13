@@ -90,11 +90,20 @@ class PersonaLedger:
 
         return True, "", ""
 
-    def _check_contract_conflicts(self, entry_id: str, text: str, scope: str, explicit_conflicts: list[str] | None = None) -> list[dict[str, Any]]:
-        """I3：检查同 scope 交集内的已确认 CONTRACT 是否存在显式或极性冲突。"""
+    def _check_contract_conflicts(
+        self,
+        entry_id: str,
+        text: str,
+        scope: str,
+        explicit_conflicts: list[str] | None = None,
+        *,
+        persona_id: str = "default",
+    ) -> list[dict[str, Any]]:
+        """I3：检查同 persona_id 与同 scope 交集内的已确认 CONTRACT 是否存在显式或极性冲突。"""
+        pid = (persona_id or "default").strip() or "default"
         rows = self.store.conn.execute(
-            "SELECT entry_id, version, scope, text FROM persona_entries WHERE track='CONTRACT' AND status='confirmed' AND entry_id != ?",
-            (entry_id,),
+            "SELECT entry_id, version, scope, text FROM persona_entries WHERE persona_id=? AND track='CONTRACT' AND status='confirmed' AND entry_id != ?",
+            (pid, entry_id),
         ).fetchall()
         conflicts = []
         exp = set(explicit_conflicts or ())
@@ -124,6 +133,7 @@ class PersonaLedger:
         source: str = "",
         support_node: str = "",
         extra: dict[str, Any] | None = None,
+        persona_id: str = "default",
     ) -> dict[str, Any]:
         """提交人设候选条目（仅入 candidate，零静默生效）。"""
         payload = {
@@ -147,26 +157,28 @@ class PersonaLedger:
             if track.upper() == "CONTRACT" and ep["trust_tier"] == "L2_self_utterance":
                 return {"committed": False, "rule": "I7", "reason": "普通自产回复不得单独充当 CONTRACT 的 L0 依据"}
 
+        p_id = (persona_id or "default").strip() or "default"
         cur_max = self.store.conn.execute(
-            "SELECT COALESCE(MAX(version), 0) FROM persona_entries WHERE entry_id=?",
-            (entry_id,),
+            "SELECT COALESCE(MAX(version), 0) FROM persona_entries WHERE persona_id=? AND entry_id=?",
+            (p_id, entry_id),
         ).fetchone()[0]
         next_ver = int(cur_max) + 1
         now = _now_ms()
 
         cur = self.store.conn.execute(
-            """INSERT INTO persona_entries(entry_id, version, track, scope, authority, origin,
+            """INSERT INTO persona_entries(persona_id, entry_id, version, track, scope, authority, origin,
                status, text, evidence_seq, signed_by, warrant_seq, supersedes_ver, conflicts_with_json,
                t_valid_from, t_valid_to, t_recorded_at)
-               VALUES(?,?,?,?,?,?,'candidate',?,?, '', NULL, ?, '[]', ?, NULL, ?)""",
-            (entry_id, next_ver, track.upper(), norm_scope, authority, origin, text.strip(),
+               VALUES(?,?,?,?,?,?,?,'candidate',?,?, '', NULL, ?, '[]', ?, NULL, ?)""",
+            (p_id, entry_id, next_ver, track.upper(), norm_scope, authority, origin, text.strip(),
              evidence_seq, cur_max if cur_max > 0 else None, now, now),
         )
         pid = cur.lastrowid
         if evidence_seq is not None:
-            self.dag.add_evidence_link(f"persona:{entry_id}@v{next_ver}", f"ep:{evidence_seq}", "direct_quote")
+            node_key = f"persona:{entry_id}@v{next_ver}" if p_id == "default" else f"persona:{p_id}:{entry_id}@v{next_ver}"
+            self.dag.add_evidence_link(node_key, f"ep:{evidence_seq}", "direct_quote")
         self.store.conn.commit()
-        return {"committed": True, "pid": pid, "entry_id": entry_id, "version": next_ver, "status": "candidate"}
+        return {"committed": True, "pid": pid, "persona_id": p_id, "entry_id": entry_id, "version": next_ver, "status": "candidate"}
 
     def confirm(
         self,
@@ -176,11 +188,13 @@ class PersonaLedger:
         signed_by: str,
         evidence_seq: int | None = None,
         explicit_conflicts: list[str] | None = None,
+        persona_id: str = "default",
     ) -> dict[str, Any]:
-        """I1 + I2 + I3 签署生效：必须匹配签发权限 + 非空 L0 证据 + 同 scope CONTRACT 无冲突；旧版写 t_valid_to。"""
+        """I1 + I2 + I3 签署生效：必须匹配签发权限 + 非空 L0 证据 + 同 persona_id/scope CONTRACT 无冲突；旧版写 t_valid_to。"""
+        p_id = (persona_id or "default").strip() or "default"
         row = self.store.conn.execute(
-            "SELECT * FROM persona_entries WHERE entry_id=? AND version=?",
-            (entry_id, version),
+            "SELECT * FROM persona_entries WHERE persona_id=? AND entry_id=? AND version=?",
+            (p_id, entry_id, version),
         ).fetchone()
         if not row:
             return {"confirmed": False, "rule": "NOT_FOUND", "reason": "未找到候选条目"}
@@ -200,36 +214,48 @@ class PersonaLedger:
             self.store.log_audit("persona_confirm_deny", entry_id, "I2", "缺少有效 L0 evidence_seq")
             return {"confirmed": False, "rule": "I2", "reason": "candidate→confirmed 必须具备非空且存在的 L0 原话 evidence_seq"}
 
-        # I3 同 scope CONTRACT 冲突检查
+        # I3 同 persona_id 与同 scope CONTRACT 冲突检查
         if row["track"] == "CONTRACT":
-            conflicts = self._check_contract_conflicts(entry_id, row["text"], row["scope"], explicit_conflicts)
+            conflicts = self._check_contract_conflicts(
+                entry_id, row["text"], row["scope"], explicit_conflicts, persona_id=p_id
+            )
             if conflicts:
                 self.store.log_audit("persona_conflict_deny", entry_id, "I3", json.dumps(conflicts, ensure_ascii=False))
                 return {"confirmed": False, "rule": "I3", "reason": "与现行同域 CONTRACT 冲突", "conflicts": conflicts}
 
         now = _now_ms()
         with self.store.conn:
-            # I1 只增不改：把同 entry_id 的旧 confirmed 标记为 superseded 并写 t_valid_to
+            # I1 只增不改：把同 persona_id/entry_id 的旧 confirmed 标记为 superseded 并写 t_valid_to
             self.store.conn.execute(
                 """UPDATE persona_entries
                    SET status='superseded', t_valid_to=?, warrant_seq=?
-                   WHERE entry_id=? AND status='confirmed' AND version != ?""",
-                (now, int(ev_seq), entry_id, version),
+                   WHERE persona_id=? AND entry_id=? AND status='confirmed' AND version != ?""",
+                (now, int(ev_seq), p_id, entry_id, version),
             )
             self.store.conn.execute(
                 """UPDATE persona_entries
                    SET status='confirmed', signed_by=?, evidence_seq=?, warrant_seq=?, t_valid_from=?
-                   WHERE entry_id=? AND version=?""",
-                (signed_by, int(ev_seq), int(ev_seq), now, entry_id, version),
+                   WHERE persona_id=? AND entry_id=? AND version=?""",
+                (signed_by, int(ev_seq), int(ev_seq), now, p_id, entry_id, version),
             )
-        self.dag.add_evidence_link(f"persona:{entry_id}@v{version}", f"ep:{ev_seq}", "confirmed_l0")
-        return {"confirmed": True, "entry_id": entry_id, "version": version, "evidence_seq": int(ev_seq)}
+        node_key = f"persona:{entry_id}@v{version}" if p_id == "default" else f"persona:{p_id}:{entry_id}@v{version}"
+        self.dag.add_evidence_link(node_key, f"ep:{ev_seq}", "confirmed_l0")
+        return {"confirmed": True, "persona_id": p_id, "entry_id": entry_id, "version": version, "evidence_seq": int(ev_seq)}
 
-    def retire(self, *, entry_id: str, signed_by: str, warrant_seq: int, reason: str = "") -> dict[str, Any]:
+    def retire(
+        self,
+        *,
+        entry_id: str,
+        signed_by: str,
+        warrant_seq: int,
+        reason: str = "",
+        persona_id: str = "default",
+    ) -> dict[str, Any]:
         """动态人设优雅退役：不删原文，写 t_valid_to + warrant_seq（她可以说“我以前那样，后来想通了”）。"""
+        p_id = (persona_id or "default").strip() or "default"
         row = self.store.conn.execute(
-            "SELECT * FROM persona_entries WHERE entry_id=? AND status='confirmed' ORDER BY version DESC LIMIT 1",
-            (entry_id,),
+            "SELECT * FROM persona_entries WHERE persona_id=? AND entry_id=? AND status='confirmed' ORDER BY version DESC LIMIT 1",
+            (p_id, entry_id),
         ).fetchone()
         if not row:
             return {"retired": False, "reason": "未找到在役条目"}
@@ -240,14 +266,21 @@ class PersonaLedger:
             "UPDATE persona_entries SET status='retired', t_valid_to=?, warrant_seq=? WHERE pid=?",
             (now, int(warrant_seq), row["pid"]),
         )
-        self.store.log_audit("persona_retire", entry_id, "C09", reason, {"version": row["version"], "warrant_seq": warrant_seq})
+        self.store.log_audit("persona_retire", entry_id, "C09", reason, {"persona_id": p_id, "version": row["version"], "warrant_seq": warrant_seq})
         self.store.conn.commit()
-        return {"retired": True, "entry_id": entry_id, "version": row["version"], "warrant_seq": int(warrant_seq)}
+        return {"retired": True, "persona_id": p_id, "entry_id": entry_id, "version": row["version"], "warrant_seq": int(warrant_seq)}
 
-    def active_view(self, *, track: str | None = None, read_scope: str = "private") -> list[dict[str, Any]]:
+    def active_view(
+        self,
+        *,
+        track: str | None = None,
+        read_scope: str = "private",
+        persona_id: str = "default",
+    ) -> list[dict[str, Any]]:
         """只返回 confirmed 条目；未签署的 candidate 永不进入生效视图（INV-IDENTITY-01）。"""
-        q = "SELECT * FROM persona_entries WHERE status='confirmed'"
-        params: list[Any] = []
+        p_id = (persona_id or "default").strip() or "default"
+        q = "SELECT * FROM persona_entries WHERE persona_id=? AND status='confirmed'"
+        params: list[Any] = [p_id]
         if track:
             q += " AND track=?"
             params.append(track.upper())
@@ -255,24 +288,39 @@ class PersonaLedger:
         rows = self.store.conn.execute(q, params).fetchall()
         return [dict(r) for r in rows if scope_allows(r["scope"], read_scope)]
 
-    def add_milestone(self, *, title: str, source_seq: int, scope: str = "private") -> dict[str, Any]:
+    def add_milestone(
+        self,
+        *,
+        title: str,
+        source_seq: int,
+        scope: str = "private",
+        persona_id: str = "default",
+    ) -> dict[str, Any]:
         """McAdams 叙事身份里程碑：必须指向真实 L0 原话，绝不编造虚构经历。"""
         ep = self.store.get_episode(int(source_seq))
         if not ep:
             return {"committed": False, "rule": "C09", "reason": f"里程碑必须指向真实 L0 seq={source_seq}"}
+        p_id = (persona_id or "default").strip() or "default"
         norm_scope = normalize_scope(scope or ep["scope"])
         cur = self.store.conn.execute(
-            """INSERT INTO narrative_milestones(title, source_seq, event_id, scope, created_at, status)
-               VALUES(?,?,?,?,?,'active')""",
-            (title.strip(), int(source_seq), ep.get("event_id") or "", norm_scope, _now_ms()),
+            """INSERT INTO narrative_milestones(persona_id, title, source_seq, event_id, scope, created_at, status)
+               VALUES(?,?,?,?,?,?,'active')""",
+            (p_id, title.strip(), int(source_seq), ep.get("event_id") or "", norm_scope, _now_ms()),
         )
         self.store.conn.commit()
-        return {"committed": True, "mid": cur.lastrowid, "source_seq": int(source_seq)}
+        return {"committed": True, "mid": cur.lastrowid, "persona_id": p_id, "source_seq": int(source_seq)}
 
-    def active_milestones(self, *, read_scope: str = "private", limit: int = 8) -> list[dict[str, Any]]:
+    def active_milestones(
+        self,
+        *,
+        read_scope: str = "private",
+        limit: int = 8,
+        persona_id: str = "default",
+    ) -> list[dict[str, Any]]:
+        p_id = (persona_id or "default").strip() or "default"
         rows = self.store.conn.execute(
-            "SELECT * FROM narrative_milestones WHERE status='active' ORDER BY mid DESC LIMIT ?",
-            (limit * 2,),
+            "SELECT * FROM narrative_milestones WHERE persona_id=? AND status='active' ORDER BY mid DESC LIMIT ?",
+            (p_id, limit * 2),
         ).fetchall()
         out = [dict(r) for r in rows if scope_allows(r["scope"], read_scope)]
         return list(reversed(out[:limit]))
@@ -284,6 +332,7 @@ class PersonaLedger:
         tracks: tuple[str, ...] = ("CAPS", "RELATIONAL"),
         read_scope: str = "private",
         limit: int = 2,
+        persona_id: str = "default",
     ) -> list[dict[str, Any]]:
         """零默认相关性门控：仅当当前对话真实命中某条 CAPS 情境习惯或 RELATIONAL 默契的语境词时才返回。"""
         import re
@@ -295,7 +344,7 @@ class PersonaLedger:
             return []
         scored: list[tuple[int, dict[str, Any]]] = []
         for tr in tracks:
-            for item in self.active_view(track=tr, read_scope=read_scope):
+            for item in self.active_view(track=tr, read_scope=read_scope, persona_id=persona_id):
                 # 提取条文中“当…/如果…/遇到…”等情境侧或全文的 2+ 字词做交集匹配
                 txt = str(item.get("text") or "").lower()
                 # 优先取箭头/冒号前的情境触发部分，无分隔符则取全文
@@ -324,7 +373,13 @@ class PersonaLedger:
         scored.sort(key=lambda x: (-x[0], x[1]["entry_id"]))
         return [it for _, it in scored[:limit]]
 
-    def discover_candidates(self, *, min_occurrences: int = 2, read_scope: str = "private") -> list[dict[str, Any]]:
+    def discover_candidates(
+        self,
+        *,
+        min_occurrences: int = 2,
+        read_scope: str = "private",
+        persona_id: str = "default",
+    ) -> list[dict[str, Any]]:
         """离线只读候选发现器：从真实 L0 原话中发现反复出现的称呼/关系默契，生成待确认 candidate（严守 I2 零静默生效）。"""
         import re
         rows = self.store.conn.execute(
@@ -353,9 +408,10 @@ class PersonaLedger:
             need = 1 if eid.startswith("rel_nickname_") else min_occurrences
             if len(occs) < need:
                 continue
+            p_id = (persona_id or "default").strip() or "default"
             exists = self.store.conn.execute(
-                "SELECT 1 FROM persona_entries WHERE entry_id=? AND status IN ('candidate','confirmed') LIMIT 1",
-                (eid,),
+                "SELECT 1 FROM persona_entries WHERE persona_id=? AND entry_id=? AND status IN ('candidate','confirmed') LIMIT 1",
+                (p_id, eid),
             ).fetchone()
             if exists:
                 continue
@@ -368,6 +424,7 @@ class PersonaLedger:
                 authority="her_confirm",
                 scope=sc,
                 origin="shared_interaction",
+                persona_id=p_id,
             )
             if res.get("committed"):
                 created.append(res)

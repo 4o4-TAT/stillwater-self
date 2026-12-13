@@ -102,6 +102,8 @@ class StillwaterEngine:
         near_turns: Sequence[dict[str, str]] = (),
         *,
         read_scope: str = "private",
+        persona_id: str = "default",
+        include_hard_facts: bool = True,
         top_k: int = 5,
         now_ms: int | None = None,
         turns_since_last_anchor: int = 0,
@@ -114,13 +116,16 @@ class StillwaterEngine:
         if crisis["tier"] == "acute":
             # C06 危机档：不灌软事实/旧版本，保留基础角色与近端，附产品层安全卡
             msgs = []
-            if self.base_role_card.strip():
-                msgs.append({"role": "system", "content": self.base_role_card.strip()})
+            static_txt = self.base_role_card.strip()
+            if static_txt:
+                msgs.append({"role": "system", "content": static_txt})
             for t in near_turns[-6:]:
                 msgs.append({"role": t.get("role", "user"), "content": str(t.get("content") or t.get("text") or "")})
             msgs.append({"role": "user", "content": user_text})
             return {
                 "messages": msgs,
+                "static_prefix_text": static_txt,
+                "dynamic_tail_text": "",
                 "crisis": crisis,
                 "cache_metrics": {"static_prefix_hash": "", "cacheable_ratio": 0.0, "anchor_emitted": False},
                 "metamemory": {"coverage": "crisis_bypass", "clipped": 0},
@@ -134,6 +139,8 @@ class StillwaterEngine:
             user_text=user_text,
             near_turns=near_turns,
             read_scope=read_scope,
+            persona_id=persona_id,
+            include_hard_facts=include_hard_facts,
             top_k=top_k,
             now_ms=now_ms,
             turns_since_last_anchor=turns_since_last_anchor,
@@ -145,6 +152,35 @@ class StillwaterEngine:
         out["crisis"] = crisis
         out["boundary_state"] = {"mode": self.boundary.mode, "proactive_allowed": self.boundary.can_send_proactive()}
         return out
+
+    def compile_fragment(
+        self,
+        user_text: str,
+        *,
+        persona_id: str = "default",
+        read_scope: str = "private",
+        top_k: int = 5,
+        include_hard_facts: bool = False,
+        now_ms: int | None = None,
+    ) -> dict[str, Any]:
+        """直插宿主注入槽的片段导出：返回动态尾注纯文本 fragment、epistemic_mode、metamemory 与 crisis。"""
+        pack = self.compile_turn(
+            user_text,
+            near_turns=(),
+            read_scope=read_scope,
+            persona_id=persona_id,
+            include_hard_facts=include_hard_facts,
+            top_k=top_k,
+            now_ms=now_ms,
+        )
+        mm = pack.get("metamemory") or {}
+        return {
+            "fragment": pack.get("dynamic_tail_text", ""),
+            "static_prefix_text": pack.get("static_prefix_text", ""),
+            "epistemic_mode": mm.get("epistemic_mode", ""),
+            "metamemory": mm,
+            "crisis": pack.get("crisis"),
+        }
 
     def sleep_consolidate(self, *, now_ms: int | None = None) -> dict[str, Any]:
         return self.consolidator.run_cycle(now_ms=now_ms)

@@ -27,7 +27,7 @@ from .context_compiler import build_static_prefix, compile_turn_messages
 from .continuity import create_seal, rehydrate, evaluate_ipse_gauge, attribute_shift
 from .safety_policy import assess_crisis_tier, RelationshipBoundaryState
 from .version import ARCHITECTURE_EDITION, PROJECT_NAME, SCHEMA_VERSION, __version__
-from .adapters import ChannelAdapter, MCPToolRouter, OpenAIAdapter, TurnEvent
+from .adapters import ChannelAdapter, ExternalSyncBridge, MCPToolRouter, OpenAIAdapter, TurnEvent
 from .engine import StillwaterEngine
 from .epistemic import assess_query_epistemic_mode, classify_epistemic_type, format_epistemic_blocks
 from .injection_gate import gate_segment3_context, select_relevant_promises
@@ -73,4 +73,5 @@ __all__ = [
     "attribute_shift",
     "assess_crisis_tier",
     "RelationshipBoundaryState",
+    "ExternalSyncBridge",
 ]

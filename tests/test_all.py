@@ -598,7 +598,7 @@ def run_all() -> int:
     mcp = mv3.MCPToolRouter(e_adp)
     mcp_res = mcp.dispatch("memory_trace", {"seq": 1, "radius": 1})
     check("通用适配层（Channel/OpenAI/MCP）端到端打通",
-          chat_out["reply"] == "来杯无糖乌龙茶吧！" and len(mcp.tool_schemas()) == 4 and mcp_res["found"])
+          chat_out["reply"] == "来杯无糖乌龙茶吧！" and len(mcp.tool_schemas()) >= 4 and mcp_res["found"])
     e_adp.close()
 
     print("\n[四层动态人设（CAPS / RELATIONAL / 离线候选发现）+ Segment 3 极简相关性门控]")
@@ -713,6 +713,100 @@ def run_all() -> int:
     check("版本单一真相源：__version__ == SCHEMA_VERSION == pyproject.toml",
           m_ver is not None and m_ver.group(1) == mv3.__version__ == mv3.SCHEMA_VERSION,
           f"pyproj={m_ver.group(1) if m_ver else None} pkg={mv3.__version__} schema={mv3.SCHEMA_VERSION}")
+
+    print("\n[通用宿主与多人格适配专项回归（多人格共享一库 / 直插片段 / 幂等镜像桥 / MCP 5 工具）]")
+    # (a) 三个人格共享一库，各自独立签署 CONTRACT / CAPS 且互不串台，且 actor="persona_a", role="assistant" 归为 L2_self_utterance
+    e_mp = mv3.StillwaterEngine(":memory:", enable_vector=False)
+    t_mp = 1772000000000
+    e_mp.ingest(seq=1, text="晚上熬夜写代码时希望有人提醒我早点睡。", role="user", ts_ms=t_mp)
+    r_pa_ast = e_mp.ingest(seq=2, text="好呀，我会记得提醒你的。", role="assistant", actor="persona_a", ts_ms=t_mp + 1000)
+    ep2_mp = e_mp.store.get_episode(2)
+
+    p_a_c = e_mp.persona.propose(entry_id="C_SHARED", track="CONTRACT", text="不要替对方做决定", evidence_seq=1, persona_id="persona_a")
+    c_a_c = e_mp.persona.confirm(entry_id="C_SHARED", version=p_a_c["version"], signed_by="her", persona_id="persona_a")
+    p_a_caps = e_mp.persona.propose(entry_id="CAPS_NIGHT", track="CAPS", text="对方熬夜时：轻声提醒早点睡", evidence_seq=1, persona_id="persona_a")
+    e_mp.persona.confirm(entry_id="CAPS_NIGHT", version=p_a_caps["version"], signed_by="her", persona_id="persona_a")
+
+    p_b_c = e_mp.persona.propose(entry_id="C_SHARED", track="CONTRACT", text="替对方做决定", evidence_seq=1, persona_id="persona_b")
+    c_b_c = e_mp.persona.confirm(entry_id="C_SHARED", version=p_b_c["version"], signed_by="her", persona_id="persona_b")
+    p_b_caps = e_mp.persona.propose(entry_id="CAPS_NIGHT", track="CAPS", text="对方熬夜时：递一杯黑咖啡陪熬", evidence_seq=1, persona_id="persona_b")
+    e_mp.persona.confirm(entry_id="CAPS_NIGHT", version=p_b_caps["version"], signed_by="her", persona_id="persona_b")
+
+    p_c_c = e_mp.persona.propose(entry_id="C_SHARED", track="CONTRACT", text="保持安静克制的回复节奏", evidence_seq=1, persona_id="persona_c")
+    c_c_c = e_mp.persona.confirm(entry_id="C_SHARED", version=p_c_c["version"], signed_by="her", persona_id="persona_c")
+
+    va = e_mp.persona.active_view(track="CONTRACT", persona_id="persona_a")
+    vb = e_mp.persona.active_view(track="CONTRACT", persona_id="persona_b")
+    vc = e_mp.persona.active_view(track="CONTRACT", persona_id="persona_c")
+    caps_a = e_mp.persona.match_situational("今晚又要熬夜写代码了", tracks=("CAPS",), persona_id="persona_a")
+    caps_b = e_mp.persona.match_situational("今晚又要熬夜写代码了", tracks=("CAPS",), persona_id="persona_b")
+    caps_c = e_mp.persona.match_situational("今晚又要熬夜写代码了", tracks=("CAPS",), persona_id="persona_c")
+    check(
+        "三个人格共享一库：CONTRACT/CAPS 独立隔离不串台，且 assistant+具名actor 归为 L2_self_utterance",
+        c_a_c["confirmed"] and c_b_c["confirmed"] and c_c_c["confirmed"]
+        and len(va) == 1 and va[0]["text"] == "不要替对方做决定"
+        and len(vb) == 1 and vb[0]["text"] == "替对方做决定"
+        and len(vc) == 1 and vc[0]["text"] == "保持安静克制的回复节奏"
+        and len(caps_a) == 1 and "提醒早点睡" in caps_a[0]["text"]
+        and len(caps_b) == 1 and "黑咖啡" in caps_b[0]["text"]
+        and len(caps_c) == 0
+        and r_pa_ast["committed"] and ep2_mp["trust_tier"] == "L2_self_utterance",
+        f"tier={ep2_mp['trust_tier']} va={len(va)} vb={len(vb)} vc={len(vc)}",
+    )
+
+    # (b) compile_fragment(include_hard_facts=False) 不重复注入硬事实，直出干净动态尾注片段
+    e_mp.store.put_fact(subject="对方", attr="过敏", value="坚果过敏严禁吃花生", seq=1, t_valid_from=t_mp, t_recorded_at=t_mp)
+    frag_no_hf = e_mp.compile_fragment("今晚又要熬夜写代码了", persona_id="persona_a", include_hard_facts=False, now_ms=t_mp + 5000)
+    turn_with_hf = e_mp.compile_turn("今晚又要熬夜写代码了", persona_id="persona_a", include_hard_facts=True, now_ms=t_mp + 5000)
+    check(
+        "compile_fragment(include_hard_facts=False) 不重复注入硬事实，直出干净动态尾注片段",
+        isinstance(frag_no_hf["fragment"], str) and len(frag_no_hf["fragment"]) > 0
+        and "【记在心上的事】" not in frag_no_hf["static_prefix_text"]
+        and "【记在心上的事】" not in frag_no_hf["fragment"]
+        and "提醒早点睡" in frag_no_hf["fragment"]
+        and "黑咖啡" not in frag_no_hf["fragment"]
+        and "【记在心上的事】" in turn_with_hf["static_prefix_text"]
+        and "epistemic_mode" in frag_no_hf and "metamemory" in frag_no_hf and "crisis" in frag_no_hf,
+        f"frag_len={len(frag_no_hf['fragment'])}",
+    )
+
+    # (c) ExternalSyncBridge 幂等镜像不重复入库，purge_by_external_id 默认只清 Stillwater 自身库
+    ext_db = {"ext-100": "今天在书店买了一本《三体》", "ext-101": "顺便喝了杯冰美式"}
+    bridge = mv3.ExternalSyncBridge(e_mp)
+    m1 = bridge.mirror_turn("ext-100", ext_db["ext-100"], role="user", ts_ms=t_mp + 10_000)
+    m1_dup = bridge.mirror_turn("ext-100", ext_db["ext-100"], role="user", ts_ms=t_mp + 11_000)
+    m2 = bridge.mirror_turn("ext-101", ext_db["ext-101"], role="user", ts_ms=t_mp + 12_000)
+    p_ext = bridge.purge_by_external_id("ext-100")
+    notified_events: list[tuple[str, int, str]] = []
+    bridge_cb = mv3.ExternalSyncBridge(e_mp, on_purge=lambda eid, s, r: notified_events.append((eid, s, r)))
+    p_ext2 = bridge_cb.purge_by_external_id("ext-101", reason="sync_delete")
+    check(
+        "ExternalSyncBridge 幂等镜像不重复入库，purge_by_external_id 默认只清 Stillwater 自身库",
+        m1["committed"] and (not m1["deduped"]) and m1["seq"] > 0
+        and (not m1_dup["committed"]) and m1_dup["deduped"] and m1_dup["seq"] == m1["seq"]
+        and m2["committed"]
+        and p_ext["purged"] and (not p_ext["host_notified"])
+        and e_mp.store.get_episode(m1["seq"]) is None
+        and "ext-100" in ext_db
+        and p_ext2["purged"] and p_ext2["host_notified"]
+        and len(notified_events) == 1 and notified_events[0][0] == "ext-101",
+        f"m1={m1} dup={m1_dup} p_ext={p_ext.get('purged')}/{p_ext.get('host_notified')}",
+    )
+
+    # (d) MCPToolRouter 支持 5 个工具含 memory_fragment
+    mcp5 = mv3.MCPToolRouter(e_mp)
+    tool_names = [s["name"] for s in mcp5.tool_schemas()]
+    frag_mcp = mcp5.dispatch("memory_fragment", {"user_text": "今晚又要熬夜写代码了", "persona_id": "persona_a", "include_hard_facts": False})
+    comp_mcp = mcp5.dispatch("memory_compile", {"user_text": "今晚又要熬夜写代码了", "persona_id": "persona_b", "include_hard_facts": False})
+    check(
+        "MCPToolRouter 支持 5 个标准工具含 memory_fragment 且正确透传 persona_id/include_hard_facts",
+        len(tool_names) == 5 and "memory_fragment" in tool_names
+        and "提醒早点睡" in frag_mcp["fragment"]
+        and "黑咖啡" in comp_mcp["dynamic_tail_text"]
+        and "【记在心上的事】" not in comp_mcp["static_prefix_text"],
+        f"tools={tool_names}",
+    )
+    e_mp.close()
 
     print(f"\n合计 ok {ok} ｜ FAIL {bad}")
     return 0 if bad == 0 else 1

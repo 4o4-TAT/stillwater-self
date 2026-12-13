@@ -64,6 +64,7 @@ def gate_segment3_context(
     live_promises: list[dict[str, Any]],
     persona_ledger=None,
     read_scope: str = "private",
+    persona_id: str = "default",
     max_caps: int = 2,
     max_relational: int = 1,
     max_promises: int = 2,
@@ -73,10 +74,10 @@ def gate_segment3_context(
     rel_items: list[dict[str, Any]] = []
     if persona_ledger is not None:
         caps_items = persona_ledger.match_situational(
-            user_text, tracks=("CAPS",), read_scope=read_scope, limit=max_caps
+            user_text, tracks=("CAPS",), read_scope=read_scope, limit=max_caps, persona_id=persona_id
         )
         rel_items = persona_ledger.match_situational(
-            user_text, tracks=("RELATIONAL",), read_scope=read_scope, limit=max_relational
+            user_text, tracks=("RELATIONAL",), read_scope=read_scope, limit=max_relational, persona_id=persona_id
         )
 
     matched_promises = select_relevant_promises(

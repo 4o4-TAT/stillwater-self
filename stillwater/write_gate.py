@@ -62,13 +62,14 @@ REQUIRED_FIELDS = {
 }
 
 
-def infer_trust_tier(actor: str, explicit_tier: str | None = None, *, confirmed: bool = False) -> str:
+def infer_trust_tier(actor: str, explicit_tier: str | None = None, *, confirmed: bool = False, role: str = "") -> str:
     if explicit_tier in TRUST_TIERS:
         return explicit_tier
     a = (actor or "").strip().lower()
+    r = (role or "").strip().lower()
     if a in ("user", "owner", "him", "he"):
         return "L0_user_direct"
-    if a in ("assistant", "her", "self", "companion"):
+    if a in ("assistant", "her", "self", "companion") or (r == "assistant" and a not in ("derived", "index", "system")):
         return "L1_self_confirmed" if confirmed else "L2_self_utterance"
     if a in ("derived", "index", "system"):
         return "L4_derived_index"
@@ -195,6 +196,7 @@ class WriteGate:
             str(payload.get("actor") or payload.get("role") or ""),
             payload.get("trust_tier"),
             confirmed=bool(payload.get("confirmed")),
+            role=str(payload.get("role") or ""),
         )
         if kind == "fact":
             if tier == "L4_derived_index":

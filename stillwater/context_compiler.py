@@ -36,6 +36,8 @@ def build_static_prefix(
     *,
     base_role_card: str = "",
     read_scope: str = "private",
+    persona_id: str = "default",
+    include_hard_facts: bool = True,
 ) -> tuple[str, str]:
     """生成 100% 确定性、不含时间戳/随机数的静态可缓存前缀（返回 text, sha256_16）。"""
     blocks: list[str] = []
@@ -43,9 +45,9 @@ def build_static_prefix(
         blocks.append(base_role_card.strip())
 
     if persona_ledger is not None:
-        contracts = persona_ledger.active_view(track="CONTRACT", read_scope=read_scope)
-        portraits = persona_ledger.active_view(track="PORTRAIT", read_scope=read_scope)
-        milestones = persona_ledger.active_milestones(read_scope=read_scope, limit=6)
+        contracts = persona_ledger.active_view(track="CONTRACT", read_scope=read_scope, persona_id=persona_id)
+        portraits = persona_ledger.active_view(track="PORTRAIT", read_scope=read_scope, persona_id=persona_id)
+        milestones = persona_ledger.active_milestones(read_scope=read_scope, limit=6, persona_id=persona_id)
         if contracts:
             blocks.append("【我们之间认定的底线】\n" + "\n".join(
                 f"- {c['text']}（来源#{c['evidence_seq']}）" for c in contracts
@@ -62,12 +64,13 @@ def build_static_prefix(
                 ml_lines.append(f"- {m['title']}（#{m['source_seq']}）：{quote}")
             blocks.append("【共同经历脉络】\n" + "\n".join(ml_lines))
 
-    hard_facts = store.active_facts(hard_only=True, read_scope=read_scope)[:10]
-    if hard_facts:
-        hard_facts = sorted(hard_facts, key=lambda f: int(f["fid"]))
-        blocks.append("【记在心上的事】\n" + "\n".join(
-            f"- {f['subject']}·{f['attr']}：{f['value']}（#{f['source_seq']}）" for f in hard_facts
-        ))
+    if include_hard_facts:
+        hard_facts = store.active_facts(hard_only=True, read_scope=read_scope)[:10]
+        if hard_facts:
+            hard_facts = sorted(hard_facts, key=lambda f: int(f["fid"]))
+            blocks.append("【记在心上的事】\n" + "\n".join(
+                f"- {f['subject']}·{f['attr']}：{f['value']}（#{f['source_seq']}）" for f in hard_facts
+            ))
 
     text = "\n\n".join(blocks).strip()
     return text, _sha16(text)
@@ -82,6 +85,8 @@ def compile_turn_messages(
     persona_ledger=None,
     base_role_card: str = "",
     read_scope: str = "private",
+    persona_id: str = "default",
+    include_hard_facts: bool = True,
     now_ms: int | None = None,
     turns_since_last_anchor: int = 0,
     post_compaction: bool = False,
@@ -95,7 +100,12 @@ def compile_turn_messages(
     now = int(time.time() * 1000) if now_ms is None else now_ms
 
     static_text, prefix_hash = build_static_prefix(
-        store, persona_ledger, base_role_card=base_role_card, read_scope=read_scope
+        store,
+        persona_ledger,
+        base_role_card=base_role_card,
+        read_scope=read_scope,
+        persona_id=persona_id,
+        include_hard_facts=include_hard_facts,
     )
     messages: list[dict[str, str]] = []
     if static_text:
@@ -127,7 +137,7 @@ def compile_turn_messages(
     )
     anchor_slot_ids: list[str] = []
     if emit_anchor:
-        l1_texts = [c["text"] for c in (persona_ledger.active_view(track="CONTRACT", read_scope=read_scope) if persona_ledger else [])]
+        l1_texts = [c["text"] for c in (persona_ledger.active_view(track="CONTRACT", read_scope=read_scope, persona_id=persona_id) if persona_ledger else [])]
         promises = store.live_promises(read_scope=read_scope)
         slots = build_gentle_slots(l1_contracts=l1_texts, active_goals=promises, user_text=user_text, now_ms=now)
         for s in slots:
@@ -146,6 +156,7 @@ def compile_turn_messages(
         live_promises=store.live_promises(read_scope=read_scope),
         persona_ledger=persona_ledger,
         read_scope=read_scope,
+        persona_id=persona_id,
     )
     dyn_parts.extend(gated["blocks"])
 
@@ -161,6 +172,8 @@ def compile_turn_messages(
     mm["injection_gate"] = gated["gate_report"]
     return {
         "messages": messages,
+        "static_prefix_text": static_text,
+        "dynamic_tail_text": dynamic_tail,
         "cache_metrics": {
             "static_prefix_hash": prefix_hash,
             "static_prefix_chars": len(static_text),
