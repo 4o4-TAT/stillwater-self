@@ -6,7 +6,7 @@
 
 [![Version](https://img.shields.io/badge/version-v1.1.0-0f2747.svg)](CHANGELOG.md)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+[![License: PolyForm Noncommercial 1.0.0](https://img.shields.io/badge/License-PolyForm%20Noncommercial%201.0.0-orange.svg)](LICENSE)
 [![Zero Core Dependencies](https://img.shields.io/badge/core%20deps-stdlib%20only%20(SQLite3)-brightgreen.svg)]()
 [![Tests](https://img.shields.io/badge/tests-112%2F112%20PASS-16a34a.svg)](tests/test_all.py)
 [![Benchmark 714](https://img.shields.io/badge/memu--bench--714-97.1%25%20(693%2F714)%20%40%20%C2%A50%20ingest-0ea5e9.svg)](docs/benchmark-714.md)
@@ -165,4 +165,9 @@ schemas = mcp.tool_schemas()  # memory_ingest / memory_compile / memory_trace / 
 
 ## License
 
-[MIT](LICENSE)
+**PolyForm Noncommercial License 1.0.0** —— [LICENSE](LICENSE)
+
+- ✅ **免费可用于**：个人使用、自建陪伴助手、学术研究、教学、非营利组织、二次开发
+- ❌ **需另行授权**：作为商品销售、嵌入收费产品、企业内部营利性生产部署、收费的定制/托管服务
+
+商业授权与引用规范见 [NOTICE.md](NOTICE.md)。商标"Stillwater / 静水流深"不在授权范围内。
